@@ -1,0 +1,24 @@
+export type Track = { id: string; title: string; artist: string; state: string; updated_utc?: string; language?: string; method?: string; line_count?: number; duration_seconds?: number; signals?: string[]; phrase_hits?: string[]; manual_checks?: string[]; artifact_id?: string; artifact_available?: boolean; source: string; attempts?: number; detail?: string };
+export type Health = { name: string; state: string; detail: string };
+export type ServiceInfo = { active: string; sub: string; result: string; enabled?: string; next_run_utc?: string; last_run_utc?: string; started_utc?: string };
+export type DashboardData = {
+  schema_version: number;
+  transport: 'live' | 'snapshot';
+  collected_utc: string;
+  host: string;
+  server_local: string;
+  timezone: string;
+  schedule: { start: string; end: string; in_window: boolean; next_run_utc: string | null; timer_enabled: boolean; timer_active: boolean; max_heavy_jobs: number; sequential: boolean };
+  publication_enabled: boolean | null;
+  service: ServiceInfo & { state: 'running' | 'idle' | 'failed' | 'deferred' | 'unknown'; worker_count: number | null; current_track: Track | null; heartbeat_stage: string | null; heartbeat_utc: string | null };
+  counts: { library_total: number | null; existing_synchronized: number | null; existing_plain: number | null; missing_lyrics: number | null; ai_pending: number | null; ledger_total: number | null; completed: number | null; staged_review: number | null; rejected: number | null; failed: number | null; deferred: number | null; historical_results: number; flagged_results: number };
+  pending: Track[];
+  ledger: Track[];
+  history: Track[];
+  last_run: { status: string; finished_utc: string | null; started_utc: string | null; processed: number | null; failed: number | null; deferred: number | null; stopped_reason: string | null };
+  lrclib: { service: ServiceInfo; timer: ServiceInfo; last_run_utc: string | null; current_tracks: number | null; skipped_existing: number | null; queried: number | null; writes: number | null; no_match: number | null; uncertain: number | null; errors: number | null };
+  health: Health[];
+  gpu: { name: string; utilization_percent: number; used_mib: number; total_mib: number } | null;
+  policy: { default_model: string; escalation: string[]; demucs: string; manual_checks: string[]; flag_only: boolean };
+  warnings: string[];
+};

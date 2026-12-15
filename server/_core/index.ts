@@ -1,5 +1,7 @@
 import "dotenv/config";
 import express from "express";
+import fs from "fs";
+import path from "path";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
@@ -15,6 +17,24 @@ async function startServer() {
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
+  app.get("/api/status", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    const snapPath = path.resolve(process.cwd(), "local-snapshot/status.json");
+    if (!fs.existsSync(snapPath)) {
+      res.status(503).json({ error: "snapshot_unavailable" });
+      return;
+    }
+    try {
+      const parsed = JSON.parse(fs.readFileSync(snapPath, "utf-8"));
+      res.json({ ...parsed, transport: "snapshot" });
+    } catch {
+      res.status(503).json({ error: "snapshot_unreadable" });
+    }
+  });
+  app.get("/api/artifacts/:id", (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.status(404).json({ error: "artifacts_available_on_lan_only" });
+  });
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });

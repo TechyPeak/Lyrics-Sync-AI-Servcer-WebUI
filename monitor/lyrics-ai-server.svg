@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#166534"/>
+  <rect x="11" y="15" width="24" height="4.5" rx="2.25" fill="#F8F7F4"/>
+  <rect x="11" y="25" width="19" height="4.5" rx="2.25" fill="#BBF7D0"/>
+  <rect x="11" y="35" width="22" height="4.5" rx="2.25" fill="#F8F7F4" fill-opacity="0.88"/>
+  <rect x="11" y="45" width="15" height="4.5" rx="2.25" fill="#F8F7F4" fill-opacity="0.65"/>
+  <path d="M44 17V41.5C42.9 40.7 41.4 40.2 39.8 40.2C36.6 40.2 34 42.4 34 45.1C34 47.8 36.6 50 39.8 50C43 50 45.6 47.8 45.6 45.1V25.5L54 23.2V37.5C52.9 36.7 51.4 36.2 49.8 36.2C46.6 36.2 44 38.4 44 41.1" fill="#F8F7F4"/>
+  <path d="M44 17L54 14.5V23.2L44 25.5V17Z" fill="#BBF7D0"/>
+  <circle cx="39.8" cy="45.1" r="4.9" fill="#F8F7F4"/>
+  <rect x="42.6" y="17" width="3.2" height="28.1" rx="1.6" fill="#F8F7F4"/>
+  <path d="M42.6 17.5L54.2 14.6V21.5L42.6 24.4V17.5Z" fill="#BBF7D0"/>
+  <rect x="51" y="15" width="3.2" height="23.5" rx="1.6" fill="#F8F7F4"/>
+  <circle cx="48.5" cy="39.5" r="4.5" fill="#F8F7F4"/>
+</svg>
