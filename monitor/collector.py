@@ -871,6 +871,8 @@ def build_snapshot(app_root=APP_ROOT, music_root=MUSIC_ROOT, collect_live_system
                 'review_state': rev_state,
                 'review_updated_utc': (rev or {}).get('updated_utc'),
                 'review_note': (rev or {}).get('note'),
+                'reviewer': (rev or {}).get('operator'),
+                'candidate_version': (rev or {}).get('candidate_version'),
                 'updated_utc': entry.get('updated_utc') or (w or {}).get('updated_utc'),
                 'language': (w or {}).get('language'),
                 'method': (w or {}).get('method'),
@@ -886,6 +888,8 @@ def build_snapshot(app_root=APP_ROOT, music_root=MUSIC_ROOT, collect_live_system
                 'version_count': read_version_count(app_root, tid),
                 'existing_lrc_kind': (ainfo or {}).get('lrc_kind'),
                 'source': 'current_ledger',
+                'album': (w or {}).get('album') or (ainfo or {}).get('album'),
+                'artwork_url': None,
             }
             if (w or {}).get('detail'):
                 rec['detail'] = w['detail']

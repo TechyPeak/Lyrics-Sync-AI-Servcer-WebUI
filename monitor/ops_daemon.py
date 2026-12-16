@@ -277,6 +277,8 @@ class LyricsOpsService:
                 if rev:
                     row['review_updated_utc'] = rev.get('updated_utc')
                     row['review_note'] = rev.get('note')
+                    row['reviewer'] = rev.get('operator')
+                    row['candidate_version'] = rev.get('candidate_sha256')
                 if track_id and tid == track_id:
                     row['version_count'] = len(self._load_versions(tid))
                     idx_entry = track_index.get(tid) if isinstance(track_index, dict) else None
@@ -419,6 +421,8 @@ class LyricsOpsService:
                 return self._op_review(str(params.get('track_id') or ''), 'approved', str(params.get('note') or ''), operator)
             if action == 'reject':
                 return self._op_review(str(params.get('track_id') or ''), 'rejected', str(params.get('note') or ''), operator)
+            if action == 'revoke_approval':
+                return self._op_revoke_approval(str(params.get('track_id') or ''), operator)
             if action == 'publish':
                 return self._op_publish(
                     str(params.get('track_id') or ''),
@@ -508,6 +512,15 @@ class LyricsOpsService:
             aid = entry.get('artifact_id')
             if aid:
                 atomic_write_bytes(self.state_dir / 'artifacts' / f'{aid}.lrc', raw, mode=0o644)
+            rmap = self._get_review_map()
+            prior = rmap.get(track_id)
+            if isinstance(prior, dict) and prior.get('state') == 'approved':
+                history = list(prior.get('history') or []) if isinstance(prior.get('history'), list) else []
+                history.append(dict(prior))
+                rmap[track_id] = {**prior, 'state': 'review', 'updated_utc': utc_now(),
+                                  'operator': operator, 'note': 'Approval invalidated by edited staging candidate',
+                                  'history': history[-20:]}
+                self._save_review_map(rmap)
 
         audit = self._append_audit(
             'DONE',
@@ -540,12 +553,18 @@ class LyricsOpsService:
     def _op_review(self, track_id: str, new_state: str, note: str, operator: str):
         entry = self._load_track_entry(track_id)
         rmap = self._get_review_map()
+        prior = rmap.get(track_id)
+        history = list(prior.get('history') or []) if isinstance(prior, dict) and isinstance(prior.get('history'), list) else []
+        if isinstance(prior, dict):
+            history.append(dict(prior))
         rmap[track_id] = {
             'track_id': track_id,
             'state': new_state,
             'updated_utc': utc_now(),
             'operator': operator,
             'note': note[:240] if note else None,
+            'candidate_sha256': sha256_file(self._resolve_staging_path(entry)),
+            'history': history[-20:],
         }
         self._save_review_map(rmap)
         sev = 'DONE' if new_state == 'approved' else 'WARN'
@@ -562,6 +581,29 @@ class LyricsOpsService:
             'updated_utc': rmap[track_id]['updated_utc'],
             'publication_enabled': False,
         }
+
+    def _op_revoke_approval(self, track_id: str, operator: str):
+        entry = self._load_track_entry(track_id)
+        rmap = self._get_review_map()
+        prior = rmap.get(track_id)
+        current = self._effective_review_state(track_id, rmap)
+        if current == 'published' or self._has_prior_active_publish(track_id):
+            raise OpsError(409, 'published_candidate_requires_confirmed_rollback')
+        if current != 'approved':
+            raise OpsError(409, 'track_is_not_approved')
+        history = list(prior.get('history') or []) if isinstance(prior, dict) and isinstance(prior.get('history'), list) else []
+        if isinstance(prior, dict):
+            history.append(dict(prior))
+        rmap[track_id] = {**(prior or {'track_id': track_id}), 'track_id': track_id,
+                          'state': 'review', 'updated_utc': utc_now(), 'operator': operator,
+                          'note': 'Approval revoked; returned to review queue', 'history': history[-20:]}
+        self._save_review_map(rmap)
+        audit = self._append_audit('WARN', f'Approval revoked by {operator}',
+                                   track=entry.get('title') or track_id,
+                                   detail='Candidate returned to review; production lyrics were not modified.')
+        self._patch_live_snapshot(track_id=track_id, audit_entry=audit)
+        return {'track_id': track_id, 'review_state': 'review',
+                'updated_utc': rmap[track_id]['updated_utc'], 'publication_enabled': False}
 
     def _op_publish(self, track_id: str, confirm_sha256: str, confirm_ack: bool, operator: str, jellyfin_token: str):
         if not confirm_ack:

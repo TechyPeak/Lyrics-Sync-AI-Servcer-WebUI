@@ -85,6 +85,9 @@ describe("LRC synchronization and Arabic RTL support", () => {
     expect(statusToken("approved")).toEqual({ label: "[APPROVED]", tone: "green" });
     expect(statusToken("rejected")).toEqual({ label: "[REJECTED]", tone: "red" });
     expect(statusToken("published")).toEqual({ label: "[PUBLISHED]", tone: "green" });
+    expect(statusToken("awaiting_publication")).toEqual({ label: "[AWAITING PUBLICATION]", tone: "yellow" });
+    expect(statusToken("publication_failed")).toEqual({ label: "[PUBLICATION FAILED]", tone: "red" });
+    expect(statusToken("source_unavailable")).toEqual({ label: "[SOURCE UNAVAILABLE]", tone: "grey" });
   });
 });
 

@@ -25,6 +25,10 @@ export type Track = {
   source: string;
   attempts?: number;
   detail?: string;
+  album?: string | null;
+  artwork_url?: string | null;
+  reviewer?: string | null;
+  candidate_version?: string | null;
 };
 
 export type Health = { name: string; state: string; detail: string };

@@ -46,6 +46,7 @@ const JUMP_LINKS = [
   { id: "sec-scheduler", label: "SCHEDULER" },
   { id: "sec-pending", label: "PENDING" },
   { id: "sec-review", label: "REVIEW QUEUE" },
+  { id: "sec-approved", label: "APPROVED" },
   { id: "sec-publications", label: "PUBLICATIONS" },
   { id: "sec-activity-log", label: "ACTIVITY LOG" },
   { id: "sec-settings", label: "SETTINGS" },
@@ -138,12 +139,13 @@ export default function Home() {
 
   // Review queue state
   const [reviewQuery, setReviewQuery] = useState("");
-  const [reviewStatus, setReviewStatus] = useState("all");
+  const [reviewStatus, setReviewStatus] = useState("review");
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [reviewPage, setReviewPage] = useState(1);
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
   const [workbenchTab, setWorkbenchTab] = useState<"sync" | "edit" | "versions">("sync");
   const [rowBusyId, setRowBusyId] = useState<string | null>(null);
+  const [showAllApproved, setShowAllApproved] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ tone: "green" | "yellow" | "red"; text: string } | null>(null);
 
   // Publish / Rollback modals
@@ -228,6 +230,9 @@ export default function Home() {
   const reviewFiltered = useMemo(() => {
     if (!data) return [];
     let rows = data.ledger;
+    if (reviewStatus === "all") {
+      rows = rows.filter(t => !["approved", "published"].includes(t.review_state || t.state));
+    }
     if (flaggedOnly) rows = rows.filter(isFlagged);
     return filterTracks(rows, reviewQuery, reviewStatus);
   }, [data, reviewQuery, reviewStatus, flaggedOnly]);
@@ -236,7 +241,14 @@ export default function Home() {
     [reviewFiltered, reviewPage]
   );
 
-  const quickReviewAction = async (track: Track, action: "approve" | "reject") => {
+  const approvedTracks = useMemo(() => {
+    if (!data) return [];
+    return data.ledger
+      .filter(t => t.review_state === "approved" || t.review_state === "published")
+      .sort((a, b) => Date.parse(b.review_updated_utc || "") - Date.parse(a.review_updated_utc || ""));
+  }, [data]);
+
+  const quickReviewAction = async (track: Track, action: "approve" | "reject" | "revoke") => {
     if (transport !== "live") {
       setBannerMsg({ tone: "yellow", text: "Management actions require the live LAN server (192.168.1.200:8791)." });
       return;
@@ -248,13 +260,14 @@ export default function Home() {
     setRowBusyId(track.id);
     setBannerMsg(null);
     try {
+      if (action === "revoke" && !window.confirm(`Revoke approval for “${track.title}”? The candidate will return to review; published lyrics will not be removed.`)) return;
       const resp = await fetch(`/api/review/${encodeURIComponent(track.id)}/${action}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-CSRF-Token": session.csrf_token,
         },
-        body: JSON.stringify({ note: `${action === "approve" ? "Approved" : "Rejected"} from queue` }),
+        body: JSON.stringify({ note: `${action === "approve" ? "Approved" : action === "revoke" ? "Approval revoked" : "Rejected"} from queue` }),
       });
       const body = await resp.json().catch(() => ({}));
       if (resp.status === 401) {
@@ -270,7 +283,9 @@ export default function Home() {
         text:
           action === "approve"
             ? `[APPROVED] ${track.title} recorded in review ledger (not published).`
-            : `[REJECTED] ${track.title} recorded in review ledger.`,
+            : action === "revoke"
+              ? `[REVIEW] ${track.title} returned to the review queue.`
+              : `[REJECTED] ${track.title} recorded in review ledger.`,
       });
       await refresh();
     } finally {
@@ -1222,7 +1237,68 @@ export default function Home() {
               )}
             </section>
 
-            {/* BAND 6: [ PUBLICATION HISTORY ] */}
+            {/* BAND 6: [ RECENT APPROVED LYRICS ] */}
+            <section id="sec-approved" className="tpanel">
+              <div className="tpanel-head">
+                <h2>[ RECENT APPROVED LYRICS ]</h2>
+                <div className="tpanel-controls">
+                  <span className="tpanel-sub">{count(approvedTracks.length)} approved candidates</span>
+                  <button type="button" className="tbtn-xs" onClick={() => setShowAllApproved(v => !v)}>
+                    [ {showAllApproved ? "SHOW LATEST 10" : "VIEW ALL"} ]
+                  </button>
+                </div>
+              </div>
+              <div className="approved-notice">
+                Approved candidates are staged only. They are not published to Jellyfin until an operator confirms [ PUBLISH ].
+              </div>
+              {approvedTracks.length === 0 ? (
+                <div className="empty-inline">-- no approved lyric candidates --</div>
+              ) : (
+                <div className="approved-list">
+                  {(showAllApproved ? approvedTracks : approvedTracks.slice(0, 10)).map(t => {
+                    const pub = (data.publications || []).find(p => p.track_id === t.id && !p.rolled_back) ||
+                      (data.publications || []).find(p => p.track_id === t.id);
+                    const published = t.review_state === "published" || pub?.status === "written";
+                    const pubState = pub?.rolled_back ? "rolled_back" : pub?.status === "written" ? "published" : pub?.status?.toLowerCase().includes("fail") ? "publication_failed" : published ? "published" : "approved";
+                    const pubLabel = !t.audio_available ? "[SOURCE UNAVAILABLE]" : statusToken(pubState).label === "[APPROVED]" ? "[AWAITING PUBLICATION]" : statusToken(pubState).label;
+                    const pubTone = !t.audio_available ? "grey" : pubState === "publication_failed" ? "red" : pubState === "rolled_back" ? "yellow" : "green";
+                    const dl = artifactUrl(t, transport);
+                    return (
+                      <article className="approved-card" key={t.id}>
+                        <div className="approved-card-main">
+                          {t.artwork_url ? <img className="approved-artwork" src={t.artwork_url} alt="" /> : <div className="approved-artwork artwork-placeholder">♪</div>}
+                          <div className="approved-heading">
+                            <strong>{t.title}</strong>
+                            <span className="grey-text">{t.artist || "Unknown artist"} · {t.album || "Album unknown"}</span>
+                            <span className={`tbadge tbadge-${pubTone}`}>{pubLabel}</span>
+                          </div>
+                          <div className="approved-meta kv-table">
+                            <div><span>DURATION</span><strong>{duration(t.duration_seconds)}</strong></div>
+                            <div><span>SYNC LINES</span><strong>{count(t.line_count)}</strong></div>
+                            <div><span>METHOD / MODEL</span><strong>{t.method || "Unknown"}</strong></div>
+                            <div><span>APPROVED</span><strong>{formatDate(t.review_updated_utc, timezone)}</strong></div>
+                            <div><span>CANDIDATE</span><strong>{t.candidate_version || (t.staging_sha256 ? `sha ${t.staging_sha256.slice(0, 12)}` : "Current staging")}</strong></div>
+                            <div><span>REVIEWER</span><strong>{t.reviewer || "Unknown"}</strong></div>
+                            <div><span>PUBLISHED</span><strong>{published ? formatDate(pub?.timestamp_utc, timezone) : "Not published"}</strong></div>
+                          </div>
+                        </div>
+                        <div className="action-cell approved-actions">
+                          <button type="button" className="tbtn-xs tbtn-blue" disabled={!t.audio_available} onClick={() => { setSelectedTrack(t); setWorkbenchTab("sync"); }}>[ PLAY ]</button>
+                          <button type="button" className="tbtn-xs" disabled={!t.artifact_available} onClick={() => { setSelectedTrack(t); setWorkbenchTab("sync"); }}>[ VIEW LYRICS ]</button>
+                          {dl ? <a className="tbtn-xs" href={dl} download>[ DOWNLOAD LRC ]</a> : <button type="button" className="tbtn-xs" disabled>[ DOWNLOAD LRC ]</button>}
+                          <button type="button" className="tbtn-xs" disabled={!t.artifact_available} onClick={() => { setSelectedTrack(t); setWorkbenchTab("edit"); }}>[ EDIT ]</button>
+                          {!published && <button type="button" className="tbtn-xs tbtn-green" disabled={!t.artifact_available || rowBusyId === t.id} onClick={() => void openPublishForTrack(t)}>[ PUBLISH ]</button>}
+                          {!published && <button type="button" className="tbtn-xs tbtn-yellow" disabled={rowBusyId === t.id} onClick={() => void quickReviewAction(t, "revoke")}>[ REVOKE APPROVAL ]</button>}
+                          {published && pub && !pub.rolled_back && <button type="button" className="tbtn-xs tbtn-yellow" onClick={() => { setRollbackError(null); setRollbackModal(pub); }}>[ ROLLBACK ]</button>}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* BAND 7: [ PUBLICATION HISTORY ] */}
             <section id="sec-publications" className="tpanel">
               <div className="tpanel-head">
                 <h2>[ PUBLICATION HISTORY ]</h2>

@@ -618,7 +618,7 @@ def make_handler(
                 return
 
             # Narrowly scoped authenticated management operations (CSRF required)
-            m_rev = re.match(r'^/api/review/([A-Za-z0-9_-]{4,64})/(edit|restore|approve|reject|publish)$', path)
+            m_rev = re.match(r'^/api/review/([A-Za-z0-9_-]{4,64})/(edit|restore|approve|reject|publish|revoke)$', path)
             if m_rev:
                 sess = self.require_admin(require_csrf=True)
                 if not sess:
@@ -633,6 +633,7 @@ def make_handler(
                     'approve': 'approve',
                     'reject': 'reject',
                     'publish': 'publish',
+                    'revoke': 'revoke_approval',
                 }
                 params = {**body, 'track_id': tid}
                 res = invoke_ops(action_map[sub], params, sess['username'], sess['jellyfin_token'])

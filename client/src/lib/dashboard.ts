@@ -131,6 +131,9 @@ export function statusToken(state?: string | null): {
   if (raw === "approved") return { label: "[APPROVED]", tone: "green" };
   if (raw === "published" || raw === "written" || raw === "completed")
     return { label: "[PUBLISHED]", tone: "green" };
+  if (raw === "publication_failed") return { label: "[PUBLICATION FAILED]", tone: "red" };
+  if (raw === "awaiting_publication") return { label: "[AWAITING PUBLICATION]", tone: "yellow" };
+  if (raw === "source_unavailable") return { label: "[SOURCE UNAVAILABLE]", tone: "grey" };
   if (raw === "rejected" || raw === "rejected_instrumental")
     return { label: "[REJECTED]", tone: "red" };
   if (

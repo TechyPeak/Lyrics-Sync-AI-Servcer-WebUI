@@ -9,7 +9,7 @@ Build a professional, lightweight Linux system administration monitoring and man
 - Single-page responsive layout: multi-column monitoring grid on desktop, stacked panels on tablets and phones.
 - Terminal-style header (`LYRICS-SYNC :: CONTROL PANEL`, `ubuntu@THRSRV-Ubuntu:~$`, actual hostname, system time, connection status, last refresh time).
 - Terminal-style section headings:
-  `[ LIBRARY OVERVIEW ]`, `[ SYSTEM RESOURCES ]`, `[ SERVICE STATUS ]`, `[ CURRENT PROCESSING ]`, `[ SCHEDULER ]`, `[ LAST RUN SUMMARY ]`, `[ PENDING TRACKS ]`, `[ LYRICS REVIEW QUEUE ]`, `[ PUBLICATION HISTORY ]`, `[ ACTIVITY LOG ]`, `[ SYSTEM SETTINGS ]`.
+  `[ LIBRARY OVERVIEW ]`, `[ SYSTEM RESOURCES ]`, `[ SERVICE STATUS ]`, `[ CURRENT PROCESSING ]`, `[ SCHEDULER ]`, `[ LAST RUN SUMMARY ]`, `[ PENDING TRACKS ]`, `[ LYRICS REVIEW QUEUE ]`, `[ RECENT APPROVED LYRICS ]`, `[ PUBLICATION HISTORY ]`, `[ ACTIVITY LOG ]`, `[ SYSTEM SETTINGS ]`.
 - Compact terminal status badges: `[RUNNING]`, `[ACTIVE]`, `[IDLE]`, `[PROCESSING]`, `[DEFERRED]`, `[FAILED]`, `[DISABLED]`, `[REVIEW]`, `[APPROVED]`, `[REJECTED]`, `[PUBLISHED]`.
 
 ## Real Server Telemetry
@@ -24,6 +24,8 @@ Build a professional, lightweight Linux system administration monitoring and man
 - Inline LRC editor with timestamp validation, version history snapshots, and version restore.
 - Explicit publication confirmation showing target `.lrc` filename, SHA-256 checksum, existing synchronized lyrics protection, and backup details.
 - Publication history with verified `[ ROLLBACK ]`.
+- Approved candidates leave the default pending review view and appear newest-first in `[ RECENT APPROVED LYRICS ]`; the section shows ten by default, keeps publication explicit, and offers guarded revoke/edit/download/play/preview actions.
+- Approval revocation returns an unpublished candidate to review without changing production lyrics; published candidates require the separate confirmed rollback workflow.
 - All management actions and audio playback require an authenticated administrator session (verified against local Jellyfin admin credentials with HttpOnly cookie + CSRF token) routed through narrowly scoped backend operations.
 - Automatic AI lyric publication remains strictly disabled (`publish: false`). Original audio files, Jellyfin, Ollama, and unrelated services are never modified or restarted.
 

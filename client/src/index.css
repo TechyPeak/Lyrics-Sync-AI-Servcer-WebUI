@@ -879,6 +879,86 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+.approved-notice {
+  padding: 8px 12px;
+  color: var(--muted);
+  background: var(--bg-term);
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+
+.approved-list {
+  display: grid;
+  gap: 1px;
+  background: var(--border);
+}
+
+.approved-card {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px;
+  background: var(--bg-panel);
+}
+
+.approved-card-main {
+  display: grid;
+  grid-template-columns: 48px minmax(150px, 1fr) minmax(420px, 2fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+  flex: 1;
+}
+
+.approved-artwork {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: var(--bg-term);
+}
+
+.artwork-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 20px;
+}
+
+.approved-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.approved-heading strong {
+  overflow-wrap: anywhere;
+}
+
+.approved-heading .tbadge {
+  align-self: flex-start;
+}
+
+.approved-meta {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(110px, 1fr));
+  gap: 4px 12px;
+}
+
+.approved-meta div {
+  min-width: 0;
+}
+
+.approved-meta strong {
+  overflow-wrap: anywhere;
+}
+
+.approved-actions {
+  flex: 0 0 250px;
+  align-content: flex-start;
+}
+
 .tpager {
   display: flex;
   align-items: center;
@@ -1433,6 +1513,18 @@ button:disabled {
 }
 
 @media (max-width: 900px) {
+  .approved-card {
+    flex-direction: column;
+  }
+  .approved-card-main {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .approved-meta {
+    grid-column: 1 / -1;
+  }
+  .approved-actions {
+    flex-basis: auto;
+  }
   .grid-2col,
   .grid-3col {
     grid-template-columns: minmax(0, 1fr);
@@ -1446,6 +1538,17 @@ button:disabled {
 }
 
 @media (max-width: 600px) {
+  .approved-card-main {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .approved-artwork {
+    width: 40px;
+    height: 40px;
+  }
+  .approved-meta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .cp-header-top,
   .cp-jumpbar,
   .cp-main {
