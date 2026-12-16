@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import type {
   AuthSession,
   DashboardData,
@@ -30,6 +31,13 @@ import {
   PublishConfirmModal,
   RollbackConfirmModal,
 } from "@/components/Modals";
+import {
+  applyAppearance,
+  appearanceLabel,
+  persistAppearance,
+  readAppearancePreference,
+  type AppearanceMode,
+} from "@/lib/appearance";
 
 const JUMP_LINKS = [
   { id: "sec-library", label: "OVERVIEW" },
@@ -114,6 +122,9 @@ function useDashboardData() {
 
 export default function Home() {
   const { data, error, loading, now, refresh } = useDashboardData();
+  const [appearance, setAppearance] = useState<AppearanceMode>(() =>
+    readAppearancePreference(window.localStorage)
+  );
   const [session, setSession] = useState<AuthSession>({
     authenticated: false,
     username: null,
@@ -146,6 +157,19 @@ export default function Home() {
 
   // Historical pilots toggle inside Settings
   const [showHistorical, setShowHistorical] = useState(false);
+
+  useEffect(() => {
+    applyAppearance(appearance);
+    persistAppearance(appearance, window.localStorage);
+  }, [appearance]);
+
+  useEffect(() => {
+    if (appearance !== "system") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleSystemThemeChange = () => applyAppearance("system");
+    media.addEventListener?.("change", handleSystemThemeChange);
+    return () => media.removeEventListener?.("change", handleSystemThemeChange);
+  }, [appearance]);
 
   const checkSession = useCallback(async () => {
     try {
@@ -373,6 +397,16 @@ export default function Home() {
 
   const hostDisplay = data?.host || "THRSRV-Ubuntu";
 
+  const appearanceOptions: Array<{
+    mode: AppearanceMode;
+    label: string;
+    Icon: typeof Monitor;
+  }> = [
+    { mode: "system", label: "System", Icon: Monitor },
+    { mode: "light", label: "Light", Icon: Sun },
+    { mode: "dark", label: "Dark", Icon: Moon },
+  ];
+
   return (
     <div className="cp-shell">
       {/* Terminal Header */}
@@ -404,6 +438,23 @@ export default function Home() {
             </div>
 
             <div className="cp-header-actions">
+              <div className="appearance-selector" role="group" aria-label="Appearance">
+                <span className="appearance-label">APPEARANCE</span>
+                {appearanceOptions.map(({ mode, label, Icon }) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={`appearance-option ${appearance === mode ? "is-active" : ""}`}
+                    aria-pressed={appearance === mode}
+                    aria-label={`${label} appearance`}
+                    title={`${label} appearance`}
+                    onClick={() => setAppearance(mode)}
+                  >
+                    <Icon aria-hidden="true" size={13} strokeWidth={1.8} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 className="tbtn"
