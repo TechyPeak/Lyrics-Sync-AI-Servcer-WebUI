@@ -1255,35 +1255,31 @@ export default function Home() {
               {approvedTracks.length === 0 ? (
                 <div className="empty-inline">-- no approved lyric candidates --</div>
               ) : (
-                <div className="approved-list">
+                <div className="table-scroll">
+                  <table className="ttable">
+                    <thead>
+                      <tr>
+                        <th>TRACK / ARTIST</th>
+                        <th>APPROVED DATE / TIME</th>
+                        <th>ACTIONS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
                   {(showAllApproved ? approvedTracks : approvedTracks.slice(0, 10)).map(t => {
                     const pub = (data.publications || []).find(p => p.track_id === t.id && !p.rolled_back) ||
                       (data.publications || []).find(p => p.track_id === t.id);
                     const published = t.review_state === "published" || pub?.status === "written";
-                    const pubState = pub?.rolled_back ? "rolled_back" : pub?.status === "written" ? "published" : pub?.status?.toLowerCase().includes("fail") ? "publication_failed" : published ? "published" : "approved";
-                    const pubLabel = !t.audio_available ? "[SOURCE UNAVAILABLE]" : statusToken(pubState).label === "[APPROVED]" ? "[AWAITING PUBLICATION]" : statusToken(pubState).label;
-                    const pubTone = !t.audio_available ? "grey" : pubState === "publication_failed" ? "red" : pubState === "rolled_back" ? "yellow" : "green";
                     const dl = artifactUrl(t, transport);
                     return (
-                      <article className="approved-card" key={t.id}>
-                        <div className="approved-card-main">
-                          {t.artwork_url ? <img className="approved-artwork" src={t.artwork_url} alt="" /> : <div className="approved-artwork artwork-placeholder">♪</div>}
-                          <div className="approved-heading">
+                      <tr key={t.id}>
+                        <td>
+                          <div className="track-cell">
                             <strong>{t.title}</strong>
-                            <span className="grey-text">{t.artist || "Unknown artist"} · {t.album || "Album unknown"}</span>
-                            <span className={`tbadge tbadge-${pubTone}`}>{pubLabel}</span>
+                            <span className="grey-text">{t.artist || "Unknown artist"}</span>
                           </div>
-                          <div className="approved-meta kv-table">
-                            <div><span>DURATION</span><strong>{duration(t.duration_seconds)}</strong></div>
-                            <div><span>SYNC LINES</span><strong>{count(t.line_count)}</strong></div>
-                            <div><span>METHOD / MODEL</span><strong>{t.method || "Unknown"}</strong></div>
-                            <div><span>APPROVED</span><strong>{formatDate(t.review_updated_utc, timezone)}</strong></div>
-                            <div><span>CANDIDATE</span><strong>{t.candidate_version || (t.staging_sha256 ? `sha ${t.staging_sha256.slice(0, 12)}` : "Current staging")}</strong></div>
-                            <div><span>REVIEWER</span><strong>{t.reviewer || "Unknown"}</strong></div>
-                            <div><span>PUBLISHED</span><strong>{published ? formatDate(pub?.timestamp_utc, timezone) : "Not published"}</strong></div>
-                          </div>
-                        </div>
-                        <div className="action-cell approved-actions">
+                        </td>
+                        <td>{formatDate(t.review_updated_utc, timezone)}</td>
+                        <td className="action-cell">
                           <button type="button" className="tbtn-xs tbtn-blue" disabled={!t.audio_available} onClick={() => { setSelectedTrack(t); setWorkbenchTab("sync"); }}>[ PLAY ]</button>
                           <button type="button" className="tbtn-xs" disabled={!t.artifact_available} onClick={() => { setSelectedTrack(t); setWorkbenchTab("sync"); }}>[ VIEW LYRICS ]</button>
                           {dl ? <a className="tbtn-xs" href={dl} download>[ DOWNLOAD LRC ]</a> : <button type="button" className="tbtn-xs" disabled>[ DOWNLOAD LRC ]</button>}
@@ -1291,10 +1287,12 @@ export default function Home() {
                           {!published && <button type="button" className="tbtn-xs tbtn-green" disabled={!t.artifact_available || rowBusyId === t.id} onClick={() => void openPublishForTrack(t)}>[ PUBLISH ]</button>}
                           {!published && <button type="button" className="tbtn-xs tbtn-yellow" disabled={rowBusyId === t.id} onClick={() => void quickReviewAction(t, "revoke")}>[ REVOKE APPROVAL ]</button>}
                           {published && pub && !pub.rolled_back && <button type="button" className="tbtn-xs tbtn-yellow" onClick={() => { setRollbackError(null); setRollbackModal(pub); }}>[ ROLLBACK ]</button>}
-                        </div>
-                      </article>
+                        </td>
+                      </tr>
                     );
                   })}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </section>
