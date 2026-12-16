@@ -1078,7 +1078,7 @@ export default function Home() {
                   timezone={timezone}
                   session={session}
                   onRequireAuth={() => setAuthModalOpen(true)}
-                  onActionComplete={refresh}
+                  onActionComplete={() => refresh({ force: true })}
                   onRevisionSaved={message => setBannerMsg({ tone: "green", text: message })}
                   onOpenPublish={(t, d) => {
                     setPublishError(null);
@@ -1297,7 +1297,7 @@ export default function Home() {
                                       timezone={timezone}
                                       session={session}
                                       onRequireAuth={() => setAuthModalOpen(true)}
-                                      onActionComplete={refresh}
+                                      onActionComplete={() => refresh({ force: true })}
                                       onRevisionSaved={message => setBannerMsg({ tone: "green", text: message })}
                                       onOpenPublish={(track, detail) => {
                                         setPublishError(null);
