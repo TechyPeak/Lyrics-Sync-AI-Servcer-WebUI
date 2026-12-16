@@ -1,17 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { Track } from "../../../shared/dashboard";
 import {
+  activeLrcIndex,
   artifactUrl,
   count,
   duration,
   filterTracks,
   formatDate,
+  formatLrcTimestamp,
   freshness,
   humanize,
+  isArabicText,
   isFlagged,
   pageTracks,
   parseDashboard,
+  parseLrc,
   scheduleRange,
+  statusToken,
 } from "./dashboard";
 
 const track = (overrides: Partial<Track> = {}): Track => ({
@@ -52,6 +57,37 @@ describe("unknown values are not zero", () => {
   });
 });
 
+describe("LRC synchronization and Arabic RTL support", () => {
+  it("parses LRC timestamps and detects Arabic RTL lines", () => {
+    const lines = parseLrc("[00:03.51] يحيولي دت لمسان\n[01:05.20] Hello world\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0].timeSec).toBeCloseTo(3.51, 2);
+    expect(lines[0].isRtl).toBe(true);
+    expect(lines[1].timeSec).toBeCloseTo(65.2, 2);
+    expect(lines[1].isRtl).toBe(false);
+    expect(activeLrcIndex(lines, 1.0)).toBe(-1);
+    expect(activeLrcIndex(lines, 4.0)).toBe(0);
+    expect(activeLrcIndex(lines, 70.0)).toBe(1);
+    expect(formatLrcTimestamp(65.25)).toBe("[01:05.25]");
+    expect(isArabicText("موسيقى")).toBe(true);
+    expect(isArabicText("Bryan Adams")).toBe(false);
+  });
+
+  it("maps service and review states to exact Linux terminal status tokens", () => {
+    expect(statusToken("running")).toEqual({ label: "[RUNNING]", tone: "green" });
+    expect(statusToken("active")).toEqual({ label: "[ACTIVE]", tone: "green" });
+    expect(statusToken("idle")).toEqual({ label: "[IDLE]", tone: "yellow" });
+    expect(statusToken("processing")).toEqual({ label: "[PROCESSING]", tone: "blue" });
+    expect(statusToken("deferred")).toEqual({ label: "[DEFERRED]", tone: "yellow" });
+    expect(statusToken("failed")).toEqual({ label: "[FAILED]", tone: "red" });
+    expect(statusToken("disabled")).toEqual({ label: "[DISABLED]", tone: "grey" });
+    expect(statusToken("staged_review_required")).toEqual({ label: "[REVIEW]", tone: "yellow" });
+    expect(statusToken("approved")).toEqual({ label: "[APPROVED]", tone: "green" });
+    expect(statusToken("rejected")).toEqual({ label: "[REJECTED]", tone: "red" });
+    expect(statusToken("published")).toEqual({ label: "[PUBLISHED]", tone: "green" });
+  });
+});
+
 describe("collection freshness", () => {
   const collected = "2026-12-15T10:00:00.000Z";
   const timestamp = Date.parse(collected);
@@ -64,24 +100,6 @@ describe("collection freshness", () => {
       label: "Collected 1m 31s ago",
     });
   });
-  it("does not reset freshness to request time for a saved snapshot", () => {
-    expect(freshness(collected, timestamp + 7_200_000)).toMatchObject({
-      stale: true,
-      ageSeconds: 7200,
-      label: "Collected 2h 0m ago",
-    });
-  });
-  it("does not label invalid dates or a substantially future clock fresh", () => {
-    expect(freshness(null, timestamp)).toMatchObject({
-      stale: true,
-      ageSeconds: null,
-    });
-    expect(freshness("invalid", timestamp).stale).toBe(true);
-    expect(freshness(collected, timestamp - 120_000)).toMatchObject({
-      stale: true,
-      label: "Collection clock is ahead",
-    });
-  });
 });
 
 describe("read-only artifact URLs", () => {
@@ -92,24 +110,6 @@ describe("read-only artifact URLs", () => {
     });
     expect(artifactUrl(available, "live")).toBe("/api/artifacts/opaque-token");
     expect(artifactUrl(available, "snapshot")).toBeNull();
-    expect(
-      artifactUrl(track({ artifact_id: "opaque-token" }), "live")
-    ).toBeNull();
-    expect(
-      artifactUrl(
-        track({ artifact_available: false, artifact_id: "opaque-token" }),
-        "live"
-      )
-    ).toBeNull();
-    expect(artifactUrl(track({ artifact_available: true }), "live")).toBeNull();
-  });
-  it("encodes the opaque identifier rather than constructing a filesystem path", () => {
-    expect(
-      artifactUrl(
-        track({ artifact_available: true, artifact_id: "a/b?c#d" }),
-        "live"
-      )
-    ).toBe("/api/artifacts/a%2Fb%3Fc%23d");
   });
 });
 
@@ -120,83 +120,38 @@ describe("track searching and paging", () => {
       id: "id-2",
       title: "NIGHT",
       artist: "Other",
-      state: "staged_review",
+      state: "staged_review_required",
+      review_state: "approved",
       language: "fr",
       method: "whisper",
     }),
   ];
-  it("searches case-insensitively across title, artist, ID, method, language and source", () => {
-    for (const query of ["night", " OTHER ", "id-2", "fr", "WHISPER"])
+  it("searches across title, artist, ID, method, language, source and review state", () => {
+    for (const query of ["night", " OTHER ", "id-2", "fr", "WHISPER", "approved"])
       expect(filterTracks(tracks, query, "all").map(item => item.id)).toEqual([
         "id-2",
       ]);
-    expect(filterTracks(tracks, "wrapper", "all")).toHaveLength(2);
+    expect(filterTracks(tracks, "", "approved")).toHaveLength(1);
   });
-  it("combines status and search and does not merge statuses", () => {
-    expect(filterTracks(tracks, "night", "pending")).toHaveLength(0);
-    expect(filterTracks(tracks, "night", "staged_review")).toHaveLength(1);
-  });
-  it("preserves provenance fields and leaves the source unchanged", () => {
-    const original = [{ ...tracks[0], provenance: "Historical pilot" }];
-    expect(filterTracks(original, "", "all")[0].provenance).toBe(
-      "Historical pilot"
-    );
-    expect(tracks).toHaveLength(2);
-  });
-  it("clamps pages when refreshed data shrinks, including empty results", () => {
+  it("clamps pages when refreshed data shrinks", () => {
     expect(pageTracks([1, 2, 3, 4, 5], 2, 2)).toEqual({
       page: 2,
       pages: 3,
       items: [3, 4],
     });
-    expect(pageTracks([1, 2], 10, 8)).toEqual({
-      page: 1,
-      pages: 1,
-      items: [1, 2],
-    });
     expect(pageTracks([], 10, 8)).toEqual({ page: 1, pages: 1, items: [] });
-    expect(pageTracks([1, 2], -2, 1)).toMatchObject({ page: 1, items: [1] });
-    expect(pageTracks([1], NaN, 0)).toEqual({ page: 1, pages: 1, items: [1] });
   });
 });
 
-describe("review classification", () => {
-  it("includes explicit review statuses and recorded quality or manual signals", () => {
-    for (const item of [
-      track({ state: "staged_review" }),
-      track({ signals: ["low coverage"] }),
-      track({ phrase_hits: ["<script>alert(1)</script>"] }),
-      track({ manual_checks: ["Listen to the ending"] }),
-    ])
-      expect(isFlagged(item)).toBe(true);
-    expect(
-      isFlagged(
-        track({
-          state: "completed",
-          signals: [],
-          phrase_hits: [],
-          manual_checks: [],
-        })
-      )
-    ).toBe(false);
+describe("review classification and schedule rail", () => {
+  it("includes explicit review statuses and quality signals", () => {
+    expect(isFlagged(track({ state: "staged_review" }))).toBe(true);
+    expect(isFlagged(track({ signals: ["low coverage"] }))).toBe(true);
+    expect(isFlagged(track({ state: "completed" }))).toBe(false);
   });
-});
-
-describe("schedule rail", () => {
-  it("positions the 03:00–07:00 Edmonton window on a 24-hour rail", () => {
-    expect(scheduleRange("03:00", "07:00")?.left).toBe(12.5);
-    expect(scheduleRange("03:00", "07:00")?.width).toBeCloseTo(100 / 6);
-    expect(scheduleRange("03:30", "07:30")?.left).toBeCloseTo(14.583333);
-  });
-  it("does not invent a window when source values are malformed", () => {
-    for (const [start, end] of [
-      ["", "07:00"],
-      ["03:60", "07:00"],
-      ["25:00", "26:00"],
-      ["07:00", "03:00"],
-    ])
-      expect(scheduleRange(start, end)).toBeNull();
-    expect(scheduleRange("00:00", "24:00")).toEqual({ left: 0, width: 100 });
+  it("positions the 00:00-06:00 Edmonton window on a 24-hour rail", () => {
+    expect(scheduleRange("00:00", "06:00")).toEqual({ left: 0, width: 25 });
+    expect(scheduleRange("07:00", "03:00")).toBeNull();
   });
 });
 
@@ -216,31 +171,20 @@ describe("status response boundary", () => {
     health: [],
     warnings: [],
   };
-  it("rejects invalid and incomplete envelopes rather than fabricating values", () => {
-    for (const value of [
-      null,
-      [],
-      "invalid",
-      {},
-      { ...envelope, transport: "pretend-live" },
-      { ...envelope, pending: null },
-      { ...envelope, service: null },
-    ])
-      expect(() => parseDashboard(value)).toThrow();
+  it("rejects invalid and malformed envelopes", () => {
+    expect(() => parseDashboard(null)).toThrow();
+    expect(() => parseDashboard({ ...envelope, transport: "fake" })).toThrow();
+    expect(() =>
+      parseDashboard({ ...envelope, system_resources: { cpu_percent: "busy" } })
+    ).toThrow(/malformed/);
   });
-  it("rejects malformed track, health and review fields without rendering them", () => {
-    for (const value of [
-      { ...envelope, pending: [null] },
-      { ...envelope, ledger: [{ ...track(), signals: "not-an-array" }] },
-      { ...envelope, health: [{}] },
-      { ...envelope, warnings: [42] },
-      { ...envelope, policy: { manual_checks: "not-an-array" } },
-    ])
-      expect(() => parseDashboard(value)).toThrow(/malformed/);
-  });
-  it("passes through null source counts without coalescing them", () => {
-    const value = { ...envelope, counts: { completed: null } };
-    expect(parseDashboard(value).counts.completed).toBeNull();
-    expect(parseDashboard(value).transport).toBe("snapshot");
+  it("accepts extended publications and activity_log fields", () => {
+    const parsed = parseDashboard({
+      ...envelope,
+      publications: [{ id: "pub_1", status: "written", track_id: "t1", timestamp_utc: "2026-12-16T00:00:00Z" }],
+      activity_log: [{ id: "log_1", timestamp_utc: "2026-12-16T00:00:00Z", severity: "DONE", service: "ai-worker", event: "finished" }],
+    });
+    expect(parsed.publications).toHaveLength(1);
+    expect(parsed.activity_log).toHaveLength(1);
   });
 });

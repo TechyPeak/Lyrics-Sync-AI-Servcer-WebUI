@@ -114,3 +114,6 @@ client/public/__manus__/version.json
 
 # Local preview snapshot data (never commit live server snapshots)
 local-snapshot/
+
+__pycache__/
+*.pyc

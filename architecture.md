@@ -1,25 +1,36 @@
-# Lyrics Sync dashboard architecture
+# Lyrics Sync Control Panel Architecture
 
 ## Design
 
-Candidate directions: warm utilitarian instrument panel (probability 0.07); monochrome terminal-inspired console (0.05); editorial music-library ledger (0.08). Selected: warm utilitarian instrument panel.
+- **Design Movement**: Native Linux system administration console inspired by Ubuntu Terminal, `htop`/`btop`, and Cockpit.
+- **Core Principles**: High information density without clutter; truthful live server measurements; strict visual hierarchy via thin 1px borders and bracketed headings; zero decorative bloat.
+- **Color Philosophy**: Deep GitHub/terminal dark surfaces (`#0D1117`, `#05080C`, `#161B22`) with `#30363D` hairline dividers so semantic ANSI-inspired status colors (`#4ADE80` green, `#58A6FF` blue, `#EAB308` yellow, `#F87171` red) pop immediately without eye fatigue.
+- **Layout Paradigm**: Single-page responsive control panel with a sticky terminal command header and quick section anchor rail, transitioning from dense multi-column telemetry bands into full-width operational tables (`[ PENDING TRACKS ]`, `[ LYRICS REVIEW QUEUE ]`, `[ PUBLICATION HISTORY ]`, `[ ACTIVITY LOG ]`).
+- **Signature Elements**: 24-segment `htop`-style horizontal resource bars, bracketed `[ SECTION ]` headers and `[STATUS]` tokens, and a `#05080C` scrolling terminal log pane.
+- **Interaction Philosophy**: Immediate read-only monitoring on LAN; explicit `[ OPERATOR AUTH ]` unlock (Jellyfin administrator login) before audio playback or any review/edit/approve/reject/publish/rollback action; explicit double confirmation before publishing or rolling back lyrics.
+- **Animation**: Minimal transitions only; subtle pulse only when a live AI worker is actively processing; respects `prefers-reduced-motion`.
+- **Typography System**: `JetBrains Mono` / `IBM Plex Mono` monospace across headers, metrics, tables, and logs, paired with clean Arabic system font fallback and automatic `dir="rtl"` for Arabic lyrics.
+- **Brand Essence**: Native Ubuntu server control panel for local AI lyrics synchronization — precise, calm, transparent.
+- **Brand Voice**: Concise operator phrasing (`Waiting for 00:00–06:00 window`, `Automatic publication: [DISABLED]`).
+- **Wordmark & Logo**: Textual prompt emblem `LYRICS-SYNC :: CONTROL PANEL` with `ubuntu@THRSRV-Ubuntu:~$`.
+- **Signature Brand Color**: Terminal green `#4ADE80`.
 
-Design movement: Swiss information design with a quiet industrial control-panel feel. Core principles: truthful status before decoration; strong readable type; restrained color; compact but generous spacing. Use a charcoal navigation rail, pale warm background, white panels, fine neutral rules, forest-green operational accents, and amber review warnings. The signature color is deep forest green. Use a narrow sidebar with an abstract waveform mark and an offset main reading column, not a marketing card wall. Signature elements are a vertical service-state marker, a 24-hour schedule rail, and compact timestamped ledger rows. Interaction is read-only and predictable: tabs, filters, expandable details and refresh. Animation is limited to subtle refresh spin and a gentle indicator only while a worker is truly running; respect reduced motion. Typography uses the system sans stack, with monospace for IDs and clocks and large tabular numbers. Brand essence: the plain-language control room for local lyrics processing. Personality: calm, precise, practical. Voice examples: “Waiting for the next window”; “Staged is not published.” The wordmark combines a small waveform glyph with Lyrics Sync. No decorative imagery is needed for this internal tool; use bundled Lucide icons, referenced from the official icon catalog.
+## Privilege-Separated Server Architecture
 
-## Structure and data
+1. **`monitor/collector.py`** (`jellyfin-lyrics-dashboard-collector.timer`, every 30s, root oneshot):
+   - Reads systemd unit state, Docker container health, Ollama version, `nvidia-smi` GPU/VRAM/temp/power, `/proc/stat`, `/proc/meminfo`, `/sys/class/hwmon` CPU/NVMe temps, `os.statvfs` disk usage, `journalctl` fixed-unit logs, AI config/ledger/reports, review ledger (`phase10-review.json`), publication ledger (`phase11-publication.json`), and LRC version counts.
+   - Writes atomic sanitized `/var/lib/jellyfin-lyrics-dashboard/status.json` (`0644`), `/var/lib/jellyfin-lyrics-dashboard/activity_log.json` (`0644`), staged `.lrc` copies under `/var/lib/jellyfin-lyrics-dashboard/artifacts/`, and private `/var/lib/jellyfin-lyrics-dashboard/track_index.json` (`0640 root:lyrics-dash`, never served over HTTP).
 
-React/TypeScript frontend in the initialized Manus project. The browser only uses relative `/api/status` and `/api/artifacts/<opaque-id>` URLs. Shared data contract lives in `shared/dashboard.ts`. No managed database, authentication provider, external AI calls or media uploads.
+2. **`monitor/ops_daemon.py`** (`jellyfin-lyrics-dashboard-ops.service`, Unix socket `/run/jellyfin-lyrics-dashboard-ops/ops.sock`, `0660 root:lyrics-dash`):
+   - Accepts strictly validated JSON RPC requests for 8 fixed operations: `get_lrc`, `edit_lrc`, `list_versions`, `get_version`, `restore_version`, `approve`, `reject`, `publish`, `rollback`.
+   - Resolves tracks solely through `track_index.json` and enforces `relative_to(MUSIC_ROOT)` / `relative_to(STAGING_ROOT)` guards.
+   - Never exposes a shell, never executes arbitrary commands, never modifies `config.json`, never modifies audio files, and protects pre-existing non-AI synchronized `.lrc` files.
+   - Saves version snapshots under `/srv/appdata/jellyfin-lyrics-sync/backups/lrc-versions/<track_id>/` and publication backups under `/srv/appdata/jellyfin-lyrics-sync/backups/phase11/`.
+   - Appends every operator action to `/srv/appdata/jellyfin-lyrics-sync/ledger/dashboard-audit.jsonl` and refreshes `status.json` / `activity_log.json` immediately.
 
-`monitor/collector.py` runs on THRSRV-Ubuntu every 30 seconds inside one dedicated low-priority systemd service. It reads existing reports/config/ledger, reuses the installed wrapper's discovery function, obtains systemd properties via fixed commands, and reads Docker/GPU/Ollama health. It writes an atomic sanitized JSON snapshot plus copies of explicitly selected staging LRC files into `/var/lib/jellyfin-lyrics-dashboard`. It does not modify existing app data. Collection errors become warnings/unknown states, not success or zero counts.
+3. **`monitor/http_server.py`** (`jellyfin-lyrics-dashboard.service`, unprivileged user `lyrics-dash`, `ProtectSystem=strict`, `ReadOnlyPaths`):
+   - Binds `192.168.1.200:8791` with LAN IP CIDR and Host header allowlists.
+   - Serves built React static assets, read-only status/log/artifact endpoints, Jellyfin-admin authenticated session login/logout (HttpOnly cookie + CSRF token + rate limiting), Range-capable read-only `/api/audio/<track_id>`, and forwards authenticated review/publication requests to `ops_daemon.py` over the Unix socket.
 
-`monitor/http_server.py` is a separate DynamicUser systemd service with a read-only filesystem, no Docker socket and no root privileges. It serves the built React files, the sanitized snapshot and bounded allowlisted artifact files. It binds `192.168.1.200:8791`, allows only LAN/loopback source addresses, validates the Host header, and supports GET/HEAD only. It is not put behind a public proxy. No firewall edits are made. Data and HTML are served without caching. Original audio, raw reports, configuration and arbitrary filesystem paths are never served.
-
-For Manus Preview, Express serves the same UI and an ignored locally downloaded snapshot marked `transport: snapshot`. It never embeds SSH credentials or connects directly to the remote server. The live LAN page uses `transport: live`. Code and deployment files are checkpointed; live private snapshots and staging artifacts are ignored by Git.
-
-## Status semantics
-
-AI pending is the existing current wrapper's discovery output. Current completed is successful terminal work in the persistent AI ledger, with staged review and rejected instrumental separately labeled. Historical worker reports are shown separately and never inflate ledger totals. Running requires a running/activating systemd service or verified pinned-image worker container. A stale heartbeat cannot make an idle service appear running. The last report is historical, not live progress. LRCLIB cached no-match counts are not counts of fully covered songs. No numeric quality score is called accuracy.
-
-## Verification
-
-Persistent unit tests exercise report normalization, status/queue classification, missing and malformed sources, artifact traversal and method restrictions. Typecheck and frontend production build run locally. Validate the real LAN HTTP endpoints over SSH, collector freshness, service isolation, unchanged AI/LRCLIB settings, and healthy Jellyfin/Ollama containers. No heavy AI job is started for dashboard testing.
+4. **Manus Preview (`server/_core/index.ts`)**:
+   - Serves the same React UI against `local-snapshot/status.json` tagged `transport: "snapshot"` without connecting to THRSRV-Ubuntu or exposing credentials.

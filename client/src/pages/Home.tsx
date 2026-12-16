@@ -1,131 +1,101 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import type { DashboardData, Track } from "@shared/dashboard";
-import {
-  Activity,
-  AlertCircle,
-  ArrowDownToLine,
-  ArrowRight,
-  AudioLines,
-  Check,
-  CheckCheck,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  CircleHelp,
-  Clock3,
-  Database,
-  ExternalLink,
-  FileClock,
-  FileSearch,
-  Gauge,
-  LayoutDashboard,
-  ListMusic,
-  Loader2,
-  LockKeyhole,
-  Radio,
-  RefreshCw,
-  Search,
-  Server,
-  ShieldCheck,
-  SlidersHorizontal,
-  TriangleAlert,
-  WifiOff,
-} from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  AuthSession,
+  DashboardData,
+  LrcDetailResponse,
+  PublicationRecord,
+  Track,
+} from "@shared/dashboard";
 import {
   artifactUrl,
   count,
   duration,
   filterTracks,
+  formatClockShort,
   formatDate,
+  formatGiB,
   freshness,
-  humanize,
   isFlagged,
-  LAN_URL,
   pageTracks,
   parseDashboard,
   REFRESH_INTERVAL_MS,
   scheduleRange,
+  statusToken,
 } from "@/lib/dashboard";
+import { SegmentedMeter } from "@/components/SegmentedMeter";
+import { ActivityLogPanel } from "@/components/ActivityLogPanel";
+import { LyricsWorkbench } from "@/components/LyricsWorkbench";
+import {
+  OperatorAuthModal,
+  PublishConfirmModal,
+  RollbackConfirmModal,
+} from "@/components/Modals";
 
-type Section = "overview" | "queue" | "activity" | "review";
-type ReviewTrack = Track & { provenance?: string };
-const sections = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "queue", label: "Track queue", icon: ListMusic },
-  { id: "activity", label: "Activity", icon: Activity },
-  { id: "review", label: "Review", icon: FileSearch },
+const JUMP_LINKS = [
+  { id: "sec-library", label: "OVERVIEW" },
+  { id: "sec-resources", label: "RESOURCES" },
+  { id: "sec-services", label: "SERVICES" },
+  { id: "sec-scheduler", label: "SCHEDULER" },
+  { id: "sec-pending", label: "PENDING" },
+  { id: "sec-review", label: "REVIEW QUEUE" },
+  { id: "sec-publications", label: "PUBLICATIONS" },
+  { id: "sec-activity-log", label: "ACTIVITY LOG" },
+  { id: "sec-settings", label: "SETTINGS" },
 ] as const;
-const titles: Record<Section, { title: string; description: string }> = {
-  overview: {
-    title: "A little clarity. Every track.",
-    description: "Your local lyrics workflow, at a glance.",
-  },
-  queue: {
-    title: "The track queue.",
-    description:
-      "Eligible work and the persistent AI ledger. Two separate records.",
-  },
-  activity: {
-    title: "A record of the work.",
-    description: "Last-run details and historical reports, not live progress.",
-  },
-  review: {
-    title: "A closer listen.",
-    description: "Flagged candidates need a person. Staged is not published.",
-  },
-};
 
-function useDashboard() {
+function TBadge({ state, customLabel }: { state?: string | null; customLabel?: string }) {
+  const tok = statusToken(state);
+  return (
+    <span className={`tbadge tbadge-${tok.tone}`}>
+      {customLabel || tok.label}
+    </span>
+  );
+}
+
+function useDashboardData() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
-  const activeRequest = useRef<AbortController | null>(null);
+  const activeReq = useRef<AbortController | null>(null);
   const mounted = useRef(false);
+
   const refresh = useCallback(async () => {
-    if (activeRequest.current) return;
-    const controller = new AbortController();
-    activeRequest.current = controller;
+    if (activeReq.current) return;
+    const ctrl = new AbortController();
+    activeReq.current = ctrl;
     setLoading(true);
-    const timeout = window.setTimeout(() => controller.abort(), 12_000);
+    const timer = window.setTimeout(() => ctrl.abort(), 12_000);
     try {
-      const response = await fetch("/api/status", {
-        signal: controller.signal,
+      const resp = await fetch("/api/status", {
+        signal: ctrl.signal,
         cache: "no-store",
         headers: { Accept: "application/json" },
       });
-      if (!response.ok)
-        throw new Error(`Status endpoint returned HTTP ${response.status}.`);
-      const result = parseDashboard(await response.json());
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} from /api/status`);
+      const parsed = parseDashboard(await resp.json());
       if (mounted.current) {
-        setData(result);
+        setData(parsed);
         setError(null);
         setNow(Date.now());
       }
-    } catch (reason) {
+    } catch (err) {
       if (mounted.current) {
         setError(
-          controller.signal.aborted
-            ? "The status request timed out. The server may be unreachable."
-            : reason instanceof Error
-              ? reason.message
-              : "Could not read the status endpoint."
+          ctrl.signal.aborted
+            ? "Status request timed out."
+            : err instanceof Error
+              ? err.message
+              : "Unable to load /api/status."
         );
       }
     } finally {
-      window.clearTimeout(timeout);
-      activeRequest.current = null;
+      window.clearTimeout(timer);
+      activeReq.current = null;
       if (mounted.current) setLoading(false);
     }
   }, []);
+
   useEffect(() => {
     mounted.current = true;
     void refresh();
@@ -135,1342 +105,1311 @@ function useDashboard() {
       mounted.current = false;
       window.clearInterval(poll);
       window.clearInterval(clock);
-      activeRequest.current?.abort();
+      activeReq.current?.abort();
     };
   }, [refresh]);
+
   return { data, error, loading, now, refresh };
 }
 
-function Badge({
-  children,
-  tone = "neutral",
-  dot = false,
-}: {
-  children: ReactNode;
-  tone?: string;
-  dot?: boolean;
-}) {
-  return (
-    <span className={`badge badge-${tone}`}>
-      {dot && <i aria-hidden="true" />}
-      {children}
-    </span>
-  );
-}
-function Empty({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="empty-state">
-      <FileSearch size={25} strokeWidth={1.5} />
-      <strong>{title}</strong>
-      <p>{children}</p>
-    </div>
-  );
-}
-function Panel({
-  title,
-  eyebrow,
-  children,
-  action,
-  className = "",
-}: {
-  title: string;
-  eyebrow?: string;
-  children: ReactNode;
-  action?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={`panel ${className}`}>
-      <div className="panel-header">
-        <div>
-          {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <h2>{title}</h2>
-        </div>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-function Datum({
-  label,
-  children,
-  mono = false,
-}: {
-  label: string;
-  children: ReactNode;
-  mono?: boolean;
-}) {
-  return (
-    <div className="datum">
-      <dt>{label}</dt>
-      <dd className={mono ? "mono" : undefined}>{children}</dd>
-    </div>
-  );
-}
-function statusTone(state?: string) {
-  if (/fail|error|unhealthy/i.test(state || "")) return "danger";
-  if (/review|flag|defer|uncertain|reject|warn|degrad/i.test(state || ""))
-    return "amber";
-  if (
-    /^(running|active|healthy|ok|success|completed|staged|online|ready|reachable)$/i.test(
-      state || ""
-    )
-  )
-    return "green";
-  return "neutral";
-}
-
-function TrackDetails({
-  track,
-  transport,
-  timezone,
-}: {
-  track: ReviewTrack;
-  transport: DashboardData["transport"];
-  timezone: string;
-}) {
-  const download = artifactUrl(track, transport);
-  return (
-    <div className="track-details">
-      {track.provenance && (
-        <p className="source-label">
-          <Database size={13} />
-          {track.provenance}
-        </p>
-      )}
-      <dl className="detail-grid">
-        <Datum label="Track ID" mono>
-          {track.id || "Not recorded"}
-        </Datum>
-        <Datum label="Source">{track.source || "Not recorded"}</Datum>
-        <Datum label="Method">{track.method || "Not recorded"}</Datum>
-        <Datum label="Detected language">
-          {track.language || "Not recorded"}
-        </Datum>
-        <Datum label="Recorded duration" mono>
-          {duration(track.duration_seconds)}
-        </Datum>
-        <Datum label="Lyric lines">{count(track.line_count)}</Datum>
-        <Datum label="Updated">
-          <time dateTime={track.updated_utc}>
-            {formatDate(track.updated_utc, timezone)}
-          </time>
-        </Datum>
-        <Datum label="Attempts">{count(track.attempts)}</Datum>
-      </dl>
-      {track.detail && <p className="track-note">{track.detail}</p>}
-      <div className="signal-block">
-        <strong>Quality / review signals</strong>
-        {track.signals?.length ? (
-          <ul>
-            {track.signals.map((signal, index) => (
-              <li key={index}>{signal}</li>
-            ))}
-          </ul>
-        ) : (
-          <p>No signals recorded. This is not a quality guarantee.</p>
-        )}
-      </div>
-      {!!track.phrase_hits?.length && (
-        <div className="signal-block phrase-block">
-          <strong>Phrase hits · unverified text</strong>
-          <ul>
-            {track.phrase_hits.map((phrase, index) => (
-              <li key={index}>{phrase}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {!!track.manual_checks?.length && (
-        <div className="review-warning">
-          <TriangleAlert size={16} />
-          <div>
-            <strong>Manual review required</strong>
-            <ul>
-              {track.manual_checks.map((check, index) => (
-                <li key={index}>{check}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
-      <div className="artifact-line">
-        {download ? (
-          <a href={download} className="text-link" download>
-            <ArrowDownToLine size={15} />
-            Download staging LRC
-          </a>
-        ) : (
-          <span>
-            <LockKeyhole size={14} />
-            {transport === "snapshot"
-              ? "Artifact downloads unavailable in preview snapshots."
-              : "No staging LRC available for this result."}
-          </span>
-        )}
-        <small>Candidate only. Not approved or published.</small>
-      </div>
-    </div>
-  );
-}
-
-function TrackList({
-  tracks,
-  title,
-  description,
-  transport,
-  timezone,
-  pageSize = 8,
-  compact = false,
-  emptyTitle = "No tracks recorded",
-  emptyDescription = "This source has no recorded tracks. Unknown counts elsewhere remain unknown.",
-  action,
-  showReview = false,
-}: {
-  tracks: ReviewTrack[];
-  title: string;
-  description: string;
-  transport: DashboardData["transport"];
-  timezone: string;
-  pageSize?: number;
-  compact?: boolean;
-  emptyTitle?: string;
-  emptyDescription?: string;
-  action?: ReactNode;
-  showReview?: boolean;
-}) {
-  const id = useId();
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
-  const [page, setPage] = useState(1);
-  const statuses = useMemo(
-    () => Array.from(new Set(tracks.map(track => track.state))).sort(),
-    [tracks]
-  );
-  const filtered = useMemo(
-    () => filterTracks(tracks, query, status),
-    [tracks, query, status]
-  );
-  const pagination = pageTracks(filtered, page, pageSize);
-  return (
-    <Panel
-      title={title}
-      action={
-        action || (
-          <span className="panel-count mono">
-            {count(tracks.length)} records
-          </span>
-        )
-      }
-      className="track-panel"
-    >
-      <p className="panel-description">{description}</p>
-      {!compact && (
-        <div className="list-tools">
-          <label className="search-field" htmlFor={`${id}-search`}>
-            <Search size={16} />
-            <input
-              id={`${id}-search`}
-              value={query}
-              onChange={event => {
-                setQuery(event.target.value);
-                setPage(1);
-              }}
-              placeholder="Search title, artist, ID…"
-              type="search"
-              aria-label={`Search ${title}`}
-            />
-          </label>
-          <label className="status-filter">
-            <SlidersHorizontal size={14} />
-            <span className="sr-only">Filter {title} by status</span>
-            <select
-              value={status}
-              onChange={event => {
-                setStatus(event.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="all">All statuses</option>
-              {statuses.map(value => (
-                <option key={value} value={value}>
-                  {humanize(value)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      )}
-      {pagination.items.length ? (
-        <div className="track-list">
-          {pagination.items.map((track, index) => (
-            <details
-              className="track-row"
-              key={`${track.provenance || ""}:${track.id}:${track.source}:${index}`}
-            >
-              <summary>
-                <div
-                  className={`track-symbol ${showReview ? "track-symbol-amber" : ""}`}
-                >
-                  {showReview ? (
-                    <FileSearch size={17} />
-                  ) : (
-                    <AudioLines size={17} />
-                  )}
-                </div>
-                <div className="track-identity">
-                  <strong>{track.title || "Untitled track"}</strong>
-                  <span>
-                    {track.artist || "Artist not recorded"}
-                    {track.provenance && <em>{track.provenance}</em>}
-                  </span>
-                </div>
-                <div className="track-outcome">
-                  <Badge tone={statusTone(track.state)}>
-                    {humanize(track.state)}
-                  </Badge>
-                  <span className="track-method">
-                    {track.method || "Method not recorded"}
-                  </span>
-                </div>
-                <ChevronDown className="row-chevron" size={16} />
-                <span className="sr-only">Show read-only details</span>
-              </summary>
-              {showReview && (
-                <div className="review-inline">
-                  <TriangleAlert size={13} />
-                  <span>
-                    Manual check needed
-                    {track.phrase_hits?.length
-                      ? ` · ${track.phrase_hits.length} phrase ${track.phrase_hits.length === 1 ? "hit" : "hits"}`
-                      : ""}
-                  </span>
-                </div>
-              )}
-              <TrackDetails
-                track={track}
-                transport={transport}
-                timezone={timezone}
-              />
-            </details>
-          ))}
-        </div>
-      ) : (
-        <Empty
-          title={query || status !== "all" ? "No matching tracks" : emptyTitle}
-        >
-          {query || status !== "all"
-            ? "Try another search or choose all statuses."
-            : emptyDescription}
-        </Empty>
-      )}
-      {!compact && (
-        <div className="pagination">
-          <span aria-live="polite">
-            {filtered.length
-              ? `${(pagination.page - 1) * pageSize + 1}–${Math.min(pagination.page * pageSize, filtered.length)} of ${count(filtered.length)}`
-              : "0 matching records"}
-          </span>
-          <div>
-            <button
-              className="icon-button"
-              aria-label={`Previous page of ${title}`}
-              disabled={pagination.page <= 1}
-              onClick={() => setPage(pagination.page - 1)}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span className="mono">
-              {pagination.page} / {pagination.pages}
-            </span>
-            <button
-              className="icon-button"
-              aria-label={`Next page of ${title}`}
-              disabled={pagination.page >= pagination.pages}
-              onClick={() => setPage(pagination.page + 1)}
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-function StateBand({ data, stale }: { data: DashboardData; stale: boolean }) {
-  const service = data.service;
-  const state = service.state || "unknown";
-  const stateTitles = {
-    running:
-      stale || data.transport === "snapshot"
-        ? "Service was running at collection."
-        : "The lyrics service is running.",
-    idle: data.schedule.in_window
-      ? "Ready for the next track."
-      : "Waiting for the next window.",
-    failed: "The last service attempt failed.",
-    deferred: "Work is deferred.",
-    unknown: "Service state is unknown.",
-  };
-  return (
-    <section
-      className={`state-band state-${state}`}
-      aria-label="AI service state"
-    >
-      <div className="state-mark">
-        <Activity size={25} strokeWidth={1.6} />
-      </div>
-      <div className="state-copy">
-        <div className="state-heading">
-          <span
-            className={`state-dot ${state === "running" && !stale && data.transport === "live" && service.worker_count != null && service.worker_count > 0 ? "is-running" : ""}`}
-          />
-          <span>
-            {humanize(state)}
-            {stale
-              ? " · last observed"
-              : data.transport === "snapshot"
-                ? " · snapshot"
-                : ""}
-          </span>
-        </div>
-        <h2>
-          {stateTitles[state as keyof typeof stateTitles] ||
-            stateTitles.unknown}
-        </h2>
-        <p>
-          {service.current_track && state === "running" ? (
-            <>
-              {service.current_track.title || "Untitled track"}{" "}
-              <span className="subtle">
-                / {service.current_track.artist || "Artist not recorded"}
-              </span>
-            </>
-          ) : state === "idle" && !data.schedule.in_window ? (
-            "An inactive service outside its processing window is normal."
-          ) : (
-            "Status comes from the service and verified worker presence, not the last report."
-          )}
-        </p>
-      </div>
-      <div className="state-facts">
-        <div>
-          <span>Workers observed</span>
-          <strong className="mono">
-            {count(service.worker_count)}
-            <small>
-              {service.worker_count == null ? "unknown" : "workers"}
-            </small>
-          </strong>
-        </div>
-        <div>
-          <span>systemd</span>
-          <strong>
-            {service.active || "unknown"}
-            <small>{service.sub || "unknown"}</small>
-          </strong>
-        </div>
-      </div>
-      <div className="state-schedule">
-        <span>
-          <Clock3 size={13} />
-          {data.schedule.start || "Unknown"}–{data.schedule.end || "Unknown"} ·{" "}
-          {data.timezone || "America/Edmonton"}
-        </span>
-        <span>
-          Next run:{" "}
-          <time dateTime={data.schedule.next_run_utc || undefined}>
-            {formatDate(data.schedule.next_run_utc, data.timezone)}
-          </time>
-        </span>
-      </div>
-    </section>
-  );
-}
-
-function Summary({ data }: { data: DashboardData }) {
-  const metrics = [
-    {
-      label: "AI pending",
-      value: data.counts.ai_pending,
-      note: "Current wrapper’s eligible queue",
-      icon: ListMusic,
-    },
-    {
-      label: "AI completed",
-      value: data.counts.completed,
-      note: "Current persistent ledger only",
-      icon: CheckCheck,
-    },
-    {
-      label: "Staged for review",
-      value: data.counts.staged_review,
-      note: "Candidates, not published lyrics",
-      icon: FileSearch,
-    },
-    {
-      label: "Current ledger",
-      value: data.counts.ledger_total,
-      note: "Historical pilots excluded",
-      icon: Database,
-    },
-  ];
-  return (
-    <section className="metrics" aria-label="Current AI ledger counts">
-      {metrics.map(({ label, value, note, icon: Icon }) => (
-        <div className="metric" key={label}>
-          <div className="metric-label">
-            {label}
-            <Icon size={16} />
-          </div>
-          <strong className="metric-value">{count(value)}</strong>
-          <p>{value == null ? "Source unavailable · count unknown" : note}</p>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function Schedule({ data }: { data: DashboardData }) {
-  const schedule = data.schedule;
-  const timezone = data.timezone || "America/Edmonton";
-  const rail = scheduleRange(schedule.start, schedule.end);
-  return (
-    <Panel
-      title="The quiet hours"
-      eyebrow="Processing window"
-      action={<Clock3 size={18} className="muted" />}
-      className="schedule-panel"
-    >
-      <div className="schedule-hours mono">
-        {schedule.start || "Unknown"}
-        <span>—</span>
-        {schedule.end || "Unknown"}
-      </div>
-      <p className="timezone">{timezone}</p>
-      <div
-        className="schedule-rail"
-        role="img"
-        aria-label={`Daily processing window ${schedule.start} to ${schedule.end}, ${timezone}`}
-      >
-        {rail && (
-          <span style={{ left: `${rail.left}%`, width: `${rail.width}%` }} />
-        )}
-        {Array.from({ length: 25 }, (_, index) => (
-          <i key={index} />
-        ))}
-      </div>
-      <div className="rail-labels mono">
-        <span>00</span>
-        <span>06</span>
-        <span>12</span>
-        <span>18</span>
-        <span>24</span>
-      </div>
-      <div className="schedule-next">
-        <span>Next scheduled run</span>
-        <strong>
-          <time dateTime={schedule.next_run_utc || undefined}>
-            {formatDate(schedule.next_run_utc, timezone)}
-          </time>
-        </strong>
-      </div>
-      <div className="inline-badges">
-        <Badge tone={schedule.in_window === true ? "green" : "neutral"}>
-          {schedule.in_window === true
-            ? "Inside window"
-            : schedule.in_window === false
-              ? "Outside window"
-              : "Window unknown"}
-        </Badge>
-        <Badge>
-          {schedule.timer_enabled === true
-            ? "Timer enabled"
-            : schedule.timer_enabled === false
-              ? "Timer disabled"
-              : "Timer unknown"}
-        </Badge>
-        <Badge>
-          {schedule.timer_active === true
-            ? "Timer active"
-            : schedule.timer_active === false
-              ? "Timer inactive"
-              : "Timer activity unknown"}
-        </Badge>
-      </div>
-      <p className="panel-footnote">
-        {schedule.sequential === true
-          ? "Sequential processing"
-          : schedule.sequential === false
-            ? "Parallel processing permitted"
-            : "Processing mode unknown"}{" "}
-        · {count(schedule.max_heavy_jobs)} heavy job maximum
-      </p>
-    </Panel>
-  );
-}
-
-function Coverage({ data }: { data: DashboardData }) {
-  const values = [
-    {
-      label: "Synchronized lyrics",
-      value: data.counts.existing_synchronized,
-      className: "coverage-sync",
-    },
-    {
-      label: "Plain lyrics",
-      value: data.counts.existing_plain,
-      className: "coverage-plain",
-    },
-    {
-      label: "Missing lyrics",
-      value: data.counts.missing_lyrics,
-      className: "coverage-missing",
-    },
-  ];
-  const known = values.every(
-    item => item.value != null && Number.isFinite(item.value)
-  );
-  const total = known
-    ? values.reduce((sum, item) => sum + item.value!, 0)
-    : null;
-  return (
-    <Panel
-      title="Library coverage"
-      action={<Badge>{count(data.counts.library_total)} library tracks</Badge>}
-    >
-      <p className="panel-description">
-        Existing lyrics across the library. Not AI completion.
-      </p>
-      {total != null && total > 0 && (
-        <div
-          className="coverage-bar"
-          role="img"
-          aria-label={values
-            .map(item => `${item.label}: ${count(item.value)}`)
-            .join(". ")}
-        >
-          {values.map(item => (
-            <span
-              key={item.label}
-              className={item.className}
-              style={{ width: `${(item.value! / total) * 100}%` }}
-            />
-          ))}
-        </div>
-      )}
-      <div className="coverage-values">
-        {values.map(item => (
-          <div key={item.label}>
-            <span>
-              <i className={item.className} />
-              {item.label}
-            </span>
-            <strong>{count(item.value)}</strong>
-          </div>
-        ))}
-      </div>
-      <p className="panel-footnote">
-        Coverage does not imply every recording has synchronized lyrics.
-        {!known && " Some source counts are unavailable."}
-      </p>
-    </Panel>
-  );
-}
-
-function HealthPanel({ data }: { data: DashboardData }) {
-  const gpu = data.gpu;
-  const health = [...data.health];
-  for (const name of ["Jellyfin", "thrsrv-ai", "Ollama"]) {
-    if (
-      !health.some(item => item.name.toLowerCase().includes(name.toLowerCase()))
-    ) {
-      health.push({
-        name,
-        state: "unknown",
-        detail: "Not reported in this collection",
-      });
-    }
-  }
-  return (
-    <Panel
-      title="System health"
-      action={<Server size={18} className="muted" />}
-    >
-      <div className="health-list">
-        {health.map((item, index) => (
-          <div className="health-row" key={`${item.name}-${index}`}>
-            <div>
-              <strong>{item.name}</strong>
-              <p>{item.detail || "No detail recorded"}</p>
-            </div>
-            <Badge tone={statusTone(item.state)} dot>
-              {humanize(item.state)}
-            </Badge>
-          </div>
-        ))}
-      </div>
-      <div className="gpu-block">
-        <div className="gpu-heading">
-          <span>
-            <Gauge size={16} />
-            GPU utilization
-          </span>
-          <strong className="mono">
-            {gpu && Number.isFinite(gpu.utilization_percent)
-              ? `${gpu.utilization_percent}%`
-              : "Unknown"}
-          </strong>
-        </div>
-        {gpu ? (
-          <>
-            {Number.isFinite(gpu.utilization_percent) && (
-              <div className="gpu-meter">
-                <span
-                  style={{
-                    width: `${Math.max(0, Math.min(100, gpu.utilization_percent))}%`,
-                  }}
-                />
-              </div>
-            )}
-            <p>
-              {gpu.name || "GPU name unknown"}
-              <span>
-                {count(gpu.used_mib)} / {count(gpu.total_mib)} MiB
-              </span>
-            </p>
-          </>
-        ) : (
-          <p>No GPU telemetry in this collection.</p>
-        )}
-      </div>
-    </Panel>
-  );
-}
-
-function Policy({ data }: { data: DashboardData }) {
-  const policy = data.policy;
-  const publication = data.publication_enabled;
-  return (
-    <Panel
-      title="Guardrails & policy"
-      eyebrow="Read only"
-      action={<ShieldCheck size={18} className="muted" />}
-    >
-      <div
-        className={`publication-status ${publication !== false ? "publication-warning" : ""}`}
-      >
-        {publication === false ? (
-          <LockKeyhole size={18} />
-        ) : (
-          <TriangleAlert size={18} />
-        )}
-        <div>
-          <strong>
-            {publication === false
-              ? "Publication disabled"
-              : publication === true
-                ? "Warning: publication enabled"
-                : "Publication state unknown"}
-          </strong>
-          <p>
-            {publication === false
-              ? "Staged files stay out of the music library."
-              : publication === true
-                ? "The source reports publication enabled. Investigate on the host; this dashboard cannot change it."
-                : "Do not assume staged files are protected from publication."}
-          </p>
-        </div>
-      </div>
-      <dl className="policy-grid">
-        <Datum label="Default model">{policy.default_model || "Unknown"}</Datum>
-        <Datum label="Escalation">
-          {policy.escalation?.length
-            ? policy.escalation.join(" → ")
-            : "Not recorded"}
-        </Datum>
-        <Datum label="Demucs">{policy.demucs || "Unknown"}</Datum>
-        <Datum label="Flag-only policy">
-          {policy.flag_only === true
-            ? "Enabled"
-            : policy.flag_only === false
-              ? "Disabled"
-              : "Unknown"}
-        </Datum>
-      </dl>
-      {!!policy.manual_checks?.length && (
-        <div className="policy-checks">
-          <span>Manual checks</span>
-          <ul>
-            {policy.manual_checks.map((item, index) => (
-              <li key={index}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <p className="panel-footnote">
-        <LockKeyhole size={12} />
-        No start, stop, approve or publish controls.
-      </p>
-    </Panel>
-  );
-}
-
-function Lrclib({ data }: { data: DashboardData }) {
-  const library = data.lrclib;
-  const fields = [
-    { label: "Current tracks", value: library.current_tracks },
-    { label: "Skipped existing", value: library.skipped_existing },
-    { label: "Queried", value: library.queried },
-    { label: "Writes", value: library.writes },
-    { label: "No match", value: library.no_match },
-    { label: "Uncertain", value: library.uncertain },
-    { label: "Errors", value: library.errors },
-  ];
-  return (
-    <Panel
-      title="LRCLIB lookup"
-      eyebrow="Separate pipeline"
-      action={
-        <Badge tone={statusTone(library.service?.active)}>
-          {humanize(library.service?.active)}
-        </Badge>
-      }
-    >
-      <p className="panel-description">
-        Lookup-cache outcomes are not the AI queue and do not establish full
-        lyric coverage.
-      </p>
-      <dl className="lrclib-stats">
-        {fields.map(item => (
-          <Datum key={item.label} label={item.label}>
-            {count(item.value)}
-          </Datum>
-        ))}
-      </dl>
-      <div className="lrclib-footer">
-        <span>
-          Last run{" "}
-          <time dateTime={library.last_run_utc || undefined}>
-            {formatDate(library.last_run_utc, data.timezone)}
-          </time>
-        </span>
-        <span>
-          Timer: {humanize(library.timer?.active)} ·{" "}
-          {humanize(library.timer?.enabled)}
-        </span>
-      </div>
-    </Panel>
-  );
-}
-
-function LastRun({ data }: { data: DashboardData }) {
-  const run = data.last_run;
-  return (
-    <Panel
-      title="Last recorded run"
-      eyebrow="Historical record · not live progress"
-      action={
-        <Badge tone={statusTone(run.status)}>{humanize(run.status)}</Badge>
-      }
-    >
-      <dl className="run-grid">
-        <Datum label="Started">
-          {formatDate(run.started_utc, data.timezone)}
-        </Datum>
-        <Datum label="Finished">
-          {formatDate(run.finished_utc, data.timezone)}
-        </Datum>
-        <Datum label="Processed">{count(run.processed)}</Datum>
-        <Datum label="Failed">{count(run.failed)}</Datum>
-        <Datum label="Deferred">{count(run.deferred)}</Datum>
-        <Datum label="Stop reason">
-          {run.stopped_reason || "Not recorded"}
-        </Datum>
-      </dl>
-      <div className="last-observed">
-        <FileClock size={15} />
-        <span>
-          Last service run:{" "}
-          {formatDate(data.service.last_run_utc, data.timezone)} · Heartbeat
-          last observed: {formatDate(data.service.heartbeat_utc, data.timezone)}
-          {data.service.heartbeat_stage
-            ? ` · ${data.service.heartbeat_stage}`
-            : ""}
-          . A heartbeat is not proof of an active worker.
-        </span>
-      </div>
-    </Panel>
-  );
-}
-
 export default function Home() {
-  const { data, error, loading, now, refresh } = useDashboard();
-  const [section, setSection] = useState<Section>(() => {
-    const hash = window.location.hash.slice(1);
-    return sections.some(item => item.id === hash)
-      ? (hash as Section)
-      : "overview";
+  const { data, error, loading, now, refresh } = useDashboardData();
+  const [session, setSession] = useState<AuthSession>({
+    authenticated: false,
+    username: null,
+    csrf_token: null,
   });
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  // Pending table state
+  const [pendingQuery, setPendingQuery] = useState("");
+  const [pendingPage, setPendingPage] = useState(1);
+
+  // Review queue state
+  const [reviewQuery, setReviewQuery] = useState("");
+  const [reviewStatus, setReviewStatus] = useState("all");
+  const [flaggedOnly, setFlaggedOnly] = useState(false);
+  const [reviewPage, setReviewPage] = useState(1);
+  const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
+  const [workbenchTab, setWorkbenchTab] = useState<"sync" | "edit" | "versions">("sync");
+  const [rowBusyId, setRowBusyId] = useState<string | null>(null);
+  const [bannerMsg, setBannerMsg] = useState<{ tone: "green" | "yellow" | "red"; text: string } | null>(null);
+
+  // Publish / Rollback modals
+  const [publishModal, setPublishModal] = useState<{ track: Track; detail: LrcDetailResponse } | null>(null);
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+
+  const [rollbackModal, setRollbackModal] = useState<PublicationRecord | null>(null);
+  const [rollbackBusy, setRollbackBusy] = useState(false);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
+
+  // Historical pilots toggle inside Settings
+  const [showHistorical, setShowHistorical] = useState(false);
+
+  const checkSession = useCallback(async () => {
+    try {
+      const resp = await fetch("/api/auth/session", { cache: "no-store" });
+      if (resp.ok) {
+        const s = (await resp.json()) as AuthSession;
+        setSession(s);
+      }
+    } catch {
+      // Ignore network hiccup
+    }
+  }, []);
+
   useEffect(() => {
-    document.title = `${sections.find(item => item.id === section)?.label} · Lyrics Sync`;
-    const onHashChange = () => {
-      const hash = window.location.hash.slice(1);
-      if (sections.some(item => item.id === hash)) setSection(hash as Section);
-    };
-    window.addEventListener("hashchange", onHashChange);
-    return () => window.removeEventListener("hashchange", onHashChange);
-  }, [section]);
-  const navigate = (next: Section) => {
-    setSection(next);
-    window.history.replaceState(null, "", `#${next}`);
+    void checkSession();
+  }, [checkSession]);
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      setSession({ authenticated: false, username: null, csrf_token: null });
+      setBannerMsg({ tone: "yellow", text: "Operator session locked." });
+    }
   };
-  const fresh = freshness(data?.collected_utc, now);
-  const reviewTracks = useMemo<ReviewTrack[]>(
-    () =>
-      data
-        ? [
-            ...data.ledger
-              .filter(isFlagged)
-              .map(track => ({ ...track, provenance: "Current ledger" })),
-            ...data.history
-              .filter(isFlagged)
-              .map(track => ({ ...track, provenance: "Historical pilot" })),
-          ]
-        : [],
-    [data]
-  );
+
+  // Sync selectedTrack with updated ledger data
+  useEffect(() => {
+    if (!selectedTrack || !data) return;
+    const freshRow = data.ledger.find(t => t.id === selectedTrack.id);
+    if (freshRow) setSelectedTrack(freshRow);
+  }, [data, selectedTrack?.id]);
+
   const timezone = data?.timezone || "America/Edmonton";
-  const trackProps = {
-    transport: data?.transport || ("snapshot" as const),
-    timezone,
+  const transport = data?.transport || "snapshot";
+  const fresh = freshness(data?.collected_utc, now);
+
+  const connStatus = useMemo(() => {
+    if (error && !data) return { label: "[OFFLINE]", tone: "red" as const };
+    if (transport === "snapshot") return { label: "[SNAPSHOT]", tone: "blue" as const };
+    if (fresh.stale) return { label: "[STALE]", tone: "yellow" as const };
+    return { label: "[CONNECTED]", tone: "green" as const };
+  }, [error, data, transport, fresh.stale]);
+
+  // Filtered Pending
+  const pendingFiltered = useMemo(
+    () => (data ? filterTracks(data.pending, pendingQuery, "all") : []),
+    [data, pendingQuery]
+  );
+  const pendingPaged = useMemo(
+    () => pageTracks(pendingFiltered, pendingPage, 8),
+    [pendingFiltered, pendingPage]
+  );
+
+  // Filtered Review Queue (current ledger tracks)
+  const reviewFiltered = useMemo(() => {
+    if (!data) return [];
+    let rows = data.ledger;
+    if (flaggedOnly) rows = rows.filter(isFlagged);
+    return filterTracks(rows, reviewQuery, reviewStatus);
+  }, [data, reviewQuery, reviewStatus, flaggedOnly]);
+  const reviewPaged = useMemo(
+    () => pageTracks(reviewFiltered, reviewPage, 12),
+    [reviewFiltered, reviewPage]
+  );
+
+  const quickReviewAction = async (track: Track, action: "approve" | "reject") => {
+    if (transport !== "live") {
+      setBannerMsg({ tone: "yellow", text: "Management actions require the live LAN server (192.168.1.200:8791)." });
+      return;
+    }
+    if (!session.authenticated || !session.csrf_token) {
+      setAuthModalOpen(true);
+      return;
+    }
+    setRowBusyId(track.id);
+    setBannerMsg(null);
+    try {
+      const resp = await fetch(`/api/review/${encodeURIComponent(track.id)}/${action}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": session.csrf_token,
+        },
+        body: JSON.stringify({ note: `${action === "approve" ? "Approved" : "Rejected"} from queue` }),
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (resp.status === 401) {
+        setAuthModalOpen(true);
+        return;
+      }
+      if (!resp.ok) {
+        setBannerMsg({ tone: "red", text: body.error || `Action failed (HTTP ${resp.status})` });
+        return;
+      }
+      setBannerMsg({
+        tone: action === "approve" ? "green" : "yellow",
+        text:
+          action === "approve"
+            ? `[APPROVED] ${track.title} recorded in review ledger (not published).`
+            : `[REJECTED] ${track.title} recorded in review ledger.`,
+      });
+      await refresh();
+    } finally {
+      setRowBusyId(null);
+    }
   };
+
+  const openPublishForTrack = async (track: Track) => {
+    if (transport !== "live") {
+      setBannerMsg({ tone: "yellow", text: "Publication is available only on the live LAN server." });
+      return;
+    }
+    if (!session.authenticated) {
+      setAuthModalOpen(true);
+      return;
+    }
+    setRowBusyId(track.id);
+    setPublishError(null);
+    try {
+      const resp = await fetch(`/api/review/${encodeURIComponent(track.id)}/lrc`, { cache: "no-store" });
+      if (resp.status === 401) {
+        setAuthModalOpen(true);
+        return;
+      }
+      if (!resp.ok) {
+        setBannerMsg({ tone: "red", text: "Could not load staging LRC metadata for publication." });
+        return;
+      }
+      const detail = (await resp.json()) as LrcDetailResponse;
+      setPublishModal({ track, detail });
+    } finally {
+      setRowBusyId(null);
+    }
+  };
+
+  const confirmPublish = async () => {
+    if (!publishModal || !session.csrf_token) return;
+    setPublishBusy(true);
+    setPublishError(null);
+    try {
+      const resp = await fetch(
+        `/api/review/${encodeURIComponent(publishModal.track.id)}/publish`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": session.csrf_token,
+          },
+          body: JSON.stringify({
+            confirm_sha256: publishModal.detail.sha256,
+            confirm_ack: true,
+          }),
+        }
+      );
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setPublishError(body.error || `HTTP ${resp.status}`);
+        return;
+      }
+      setBannerMsg({
+        tone: "green",
+        text: `[PUBLISHED] ${publishModal.detail.target_filename} written (SHA-256 ${String(body.target_sha256 || "").slice(0, 12)}).`,
+      });
+      setPublishModal(null);
+      await refresh();
+    } catch {
+      setPublishError("Network error during publication.");
+    } finally {
+      setPublishBusy(false);
+    }
+  };
+
+  const confirmRollback = async () => {
+    if (!rollbackModal || !session.csrf_token) return;
+    setRollbackBusy(true);
+    setRollbackError(null);
+    try {
+      const resp = await fetch(
+        `/api/publications/${encodeURIComponent(rollbackModal.id)}/rollback`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": session.csrf_token,
+          },
+          body: JSON.stringify({ confirm_ack: true }),
+        }
+      );
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setRollbackError(body.error || `HTTP ${resp.status}`);
+        return;
+      }
+      setBannerMsg({
+        tone: "yellow",
+        text: `[ROLLED BACK] ${rollbackModal.id} :: ${body.detail || "Backup restored."}`,
+      });
+      setRollbackModal(null);
+      await refresh();
+    } catch {
+      setRollbackError("Network error during rollback.");
+    } finally {
+      setRollbackBusy(false);
+    }
+  };
+
+  // Telemetry derivations
+  const sys = data?.system_resources;
+  const gpu = data?.gpu;
+  const vramPercent =
+    gpu && gpu.total_mib > 0
+      ? Math.round((gpu.used_mib / gpu.total_mib) * 1000) / 10
+      : null;
+  const rail = data ? scheduleRange(data.schedule.start, data.schedule.end) : null;
+
+  const covTotal =
+    data?.counts.existing_synchronized != null &&
+    data?.counts.existing_plain != null &&
+    data?.counts.missing_lyrics != null
+      ? data.counts.existing_synchronized +
+        data.counts.existing_plain +
+        data.counts.missing_lyrics
+      : null;
+
+  const hostDisplay = data?.host || "THRSRV-Ubuntu";
+
   return (
-    <div className="dashboard-shell">
-      <a href="#dashboard-main" className="skip-link">
-        Skip to dashboard
-      </a>
-      <aside className="sidebar">
-        <a
-          className="brand"
-          href="#overview"
-          onClick={() => navigate("overview")}
-          aria-label="Lyrics Sync overview"
-        >
-          <span className="brand-mark">
-            <AudioLines size={24} strokeWidth={1.6} />
-          </span>
-          <span>
-            Lyrics Sync<small>LOCAL AI WORKSPACE</small>
-          </span>
-        </a>
-        <div className="rail-label">WORKSPACE</div>
-        <nav className="primary-nav" aria-label="Dashboard sections">
-          {sections.map(({ id, label, icon: Icon }) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              onClick={() => navigate(id)}
-              className={section === id ? "nav-item active" : "nav-item"}
-              aria-current={section === id ? "page" : undefined}
-            >
-              <Icon size={18} strokeWidth={1.7} />
-              <span>{label}</span>
-              {id === "review" && reviewTracks.length > 0 && (
-                <span className="nav-count">{count(reviewTracks.length)}</span>
-              )}
-              {section === id && <span className="nav-active-dot" />}
-            </a>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-note">
-            <ShieldCheck size={18} />
-            <strong>Observe. Don’t interrupt.</strong>
-            <p>A read-only view of your local lyrics service.</p>
-          </div>
-          <div className="host-label">
-            <span className="host-dot" />
-            <span>
-              {data?.host || "Local server"}
-              <small>
-                {data?.transport === "snapshot"
-                  ? "PREVIEW SNAPSHOT"
-                  : data?.transport === "live"
-                    ? "LAN CONNECTION"
-                    : "AWAITING STATUS"}
-              </small>
-            </span>
-            <LockKeyhole size={13} />
-          </div>
-        </div>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <div>
-            <span className="breadcrumb">Workspace</span>
-            <ChevronRight size={13} />
-            <strong>{sections.find(item => item.id === section)?.label}</strong>
-          </div>
-          <span className="read-only">
-            <LockKeyhole size={12} />
-            Read-only dashboard
-          </span>
-        </header>
-        <main id="dashboard-main" tabIndex={-1}>
-          <div className="page-heading">
-            <div>
-              <p className="eyebrow">
-                LYRICS SYNC /{" "}
-                {section === "overview"
-                  ? "SYSTEM OVERVIEW"
-                  : sections
-                      .find(item => item.id === section)
-                      ?.label.toUpperCase()}
-              </p>
-              <h1>{titles[section].title}</h1>
-              <p>{titles[section].description}</p>
+    <div className="cp-shell">
+      {/* Terminal Header */}
+      <header className="cp-header">
+        <div className="cp-header-top">
+          <div className="cp-brand">
+            <div className="cp-title">LYRICS-SYNC :: CONTROL PANEL</div>
+            <div className="cp-prompt">
+              <span className="green-text">ubuntu@THRSRV-Ubuntu</span>
+              <span className="grey-text">:</span>
+              <span className="blue-text">~</span>
+              <span className="grey-text">$</span>
+              <span className="cp-host-meta">
+                host={hostDisplay}
+                {data?.kernel ? ` · linux ${data.kernel}` : ""}
+              </span>
             </div>
-            <div className="refresh-group">
+          </div>
+
+          <div className="cp-header-right">
+            <div className="cp-status-strip">
+              <span className={`tbadge tbadge-${connStatus.tone}`}>
+                {connStatus.label}
+              </span>
+              <span className="cp-clock">
+                {formatClockShort(now, timezone)} {timezone.split("/").pop()}
+              </span>
+              <span className="cp-fresh">{fresh.label}</span>
+            </div>
+
+            <div className="cp-header-actions">
               <button
-                className="refresh-button"
+                type="button"
+                className="tbtn"
                 onClick={() => void refresh()}
                 disabled={loading}
               >
-                <RefreshCw
-                  size={15}
-                  className={loading ? "refresh-spin" : ""}
-                />
-                {loading ? "Refreshing…" : "Refresh status"}
+                {loading ? "[ SYNC... ]" : "[ REFRESH ]"}
               </button>
-              <span>
-                <span className="small-dot" />
-                Auto-refresh every 15s
-              </span>
+              {session.authenticated ? (
+                <button
+                  type="button"
+                  className="tbtn tbtn-green"
+                  onClick={() => void handleLogout()}
+                >
+                  [ ADMIN: {session.username} | LOGOUT ]
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="tbtn tbtn-yellow"
+                  onClick={() => setAuthModalOpen(true)}
+                >
+                  [ AUTH: LOCKED ]
+                </button>
+              )}
             </div>
           </div>
-          {data?.transport === "snapshot" && (
-            <div className="transport-banner">
-              <FileClock size={19} />
-              <div>
-                <strong>Preview snapshot — not live</strong>
-                <p>
-                  This preview shows a saved server collection. Refreshing does
-                  not make it live. Staging downloads are unavailable.
-                </p>
-                <div className="snapshot-meta">
-                  <span>
-                    Snapshot:{" "}
-                    <time dateTime={data.collected_utc}>
-                      {formatDate(data.collected_utc, timezone)}
-                    </time>
-                  </span>
-                  <a href={LAN_URL} target="_blank" rel="noreferrer">
-                    Open live LAN dashboard: {LAN_URL}
-                    <ExternalLink size={12} />
-                  </a>
+        </div>
+
+        {/* Single-page quick section jump strip */}
+        <nav className="cp-jumpbar" aria-label="Control panel sections">
+          {JUMP_LINKS.map(item => (
+            <a key={item.id} href={`#${item.id}`} className="jump-link">
+              [{item.label}]
+            </a>
+          ))}
+        </nav>
+      </header>
+
+      <main className="cp-main">
+        {/* Global Alerts */}
+        {error && (
+          <div className="term-alert term-alert-red">
+            [ERROR] {error} {data ? "Showing last collected snapshot." : ""}
+          </div>
+        )}
+        {transport === "snapshot" && data && (
+          <div className="term-alert term-alert-blue">
+            [SNAPSHOT] Manus preview snapshot mode. Live audio playback, editing, approval, and publication run on your LAN at http://192.168.1.200:8791.
+          </div>
+        )}
+        {data && data.warnings.length > 0 && (
+          <div className="term-alert term-alert-yellow">
+            [WARN] {data.warnings.join(" · ")}
+          </div>
+        )}
+        {bannerMsg && (
+          <div className={`term-alert term-alert-${bannerMsg.tone}`}>
+            <span>{bannerMsg.text}</span>
+            <button
+              type="button"
+              className="tbtn-xs"
+              onClick={() => setBannerMsg(null)}
+            >
+              [ DISMISS ]
+            </button>
+          </div>
+        )}
+
+        {!data ? (
+          <section className="tpanel">
+            <div className="tpanel-head">
+              <h2>[ INITIALIZING TELEMETRY ]</h2>
+            </div>
+            <div className="wb-placeholder">
+              {loading ? "Reading /api/status from THRSRV-Ubuntu..." : "Waiting for status snapshot."}
+            </div>
+          </section>
+        ) : (
+          <>
+            {/* BAND 1: [ LIBRARY OVERVIEW ] */}
+            <section id="sec-library" className="tpanel">
+              <div className="tpanel-head">
+                <h2>[ LIBRARY OVERVIEW ]</h2>
+                <div className="tpanel-controls">
+                  <TBadge
+                    state={data.publication_enabled === false ? "disabled" : "running"}
+                    customLabel={
+                      data.publication_enabled === false
+                        ? "AUTO-PUBLISH: [DISABLED]"
+                        : "AUTO-PUBLISH: [ENABLED]"
+                    }
+                  />
                 </div>
               </div>
-            </div>
-          )}
-          <div className="freshness-line">
-            <span
-              className={
-                data && !fresh.stale && !error ? "fresh-label" : "stale-label"
-              }
-            >
-              {data && !fresh.stale && !error ? (
-                <Check size={13} />
-              ) : (
-                <Clock3 size={13} />
+
+              <div className="kpi-grid">
+                <div className="kpi-cell">
+                  <span className="kpi-k">LIBRARY TRACKS</span>
+                  <strong className="kpi-v">{count(data.counts.library_total)}</strong>
+                  <span className="kpi-sub">JellyMusic scan</span>
+                </div>
+                <div className="kpi-cell">
+                  <span className="kpi-k">SYNCHRONIZED</span>
+                  <strong className="kpi-v green-text">{count(data.counts.existing_synchronized)}</strong>
+                  <span className="kpi-sub">Active .lrc w/ timestamps</span>
+                </div>
+                <div className="kpi-cell">
+                  <span className="kpi-k">PLAIN / MISSING</span>
+                  <strong className="kpi-v">
+                    {count(data.counts.existing_plain)} / {count(data.counts.missing_lyrics)}
+                  </strong>
+                  <span className="kpi-sub">Un-synced library files</span>
+                </div>
+                <div className="kpi-cell">
+                  <span className="kpi-k">AI PENDING</span>
+                  <strong className="kpi-v blue-text">{count(data.counts.ai_pending)}</strong>
+                  <span className="kpi-sub">Eligible discovery queue</span>
+                </div>
+                <div className="kpi-cell">
+                  <span className="kpi-k">REVIEW QUEUE</span>
+                  <strong className="kpi-v yellow-text">{count(data.counts.staged_review)}</strong>
+                  <span className="kpi-sub">Awaiting human check</span>
+                </div>
+                <div className="kpi-cell">
+                  <span className="kpi-k">APPROVED</span>
+                  <strong className="kpi-v green-text">{count(data.counts.approved ?? 0)}</strong>
+                  <span className="kpi-sub">Ready for explicit publish</span>
+                </div>
+                <div className="kpi-cell">
+                  <span className="kpi-k">PUBLISHED</span>
+                  <strong className="kpi-v green-text">{count(data.counts.published ?? 0)}</strong>
+                  <span className="kpi-sub">Written to library</span>
+                </div>
+                <div className="kpi-cell">
+                  <span className="kpi-k">REJECTED / INSTR</span>
+                  <strong className="kpi-v red-text">
+                    {count(data.counts.rejected_review ?? 0)} / {count(data.counts.rejected)}
+                  </strong>
+                  <span className="kpi-sub">Review / instrumental</span>
+                </div>
+              </div>
+
+              {covTotal != null && covTotal > 0 && (
+                <div className="cov-bar-wrap">
+                  <div className="cov-bar" role="img" aria-label="Library lyrics coverage breakdown">
+                    <span
+                      className="cov-sync"
+                      style={{ width: `${((data.counts.existing_synchronized || 0) / covTotal) * 100}%` }}
+                    />
+                    <span
+                      className="cov-plain"
+                      style={{ width: `${((data.counts.existing_plain || 0) / covTotal) * 100}%` }}
+                    />
+                    <span
+                      className="cov-miss"
+                      style={{ width: `${((data.counts.missing_lyrics || 0) / covTotal) * 100}%` }}
+                    />
+                  </div>
+                  <div className="cov-legend">
+                    <span><i className="dot-green" /> Synchronized: {count(data.counts.existing_synchronized)}</span>
+                    <span><i className="dot-yellow" /> Plain: {count(data.counts.existing_plain)}</span>
+                    <span><i className="dot-grey" /> Missing: {count(data.counts.missing_lyrics)}</span>
+                    <span>Ledger total: {count(data.counts.ledger_total)} (historical pilots excluded)</span>
+                  </div>
+                </div>
               )}
-              {data ? fresh.label : "Awaiting first collection"}
-              {data && fresh.stale ? " · stale / unverified" : ""}
-            </span>
-            {data && (
-              <span className="collection-time" title={data.collected_utc}>
-                {formatDate(data.collected_utc, timezone)} ·{" "}
-                {data.transport === "live"
-                  ? "Live collection"
-                  : "Saved snapshot"}
-              </span>
-            )}
-          </div>
-          {error && (
-            <div className="message-banner error-banner" role="alert">
-              <WifiOff size={19} />
-              <div>
-                <strong>
-                  {data
-                    ? "Refresh failed. Showing the last received collection."
-                    : "The dashboard could not reach the status source."}
-                </strong>
-                <p>
-                  {error} Automatic retry runs every 15 seconds. You can also
-                  use Refresh status.
-                </p>
-              </div>
+            </section>
+
+            {/* BAND 2: [ SYSTEM RESOURCES ] + [ SERVICE STATUS ] */}
+            <div className="grid-2col">
+              <section id="sec-resources" className="tpanel">
+                <div className="tpanel-head">
+                  <h2>[ SYSTEM RESOURCES ]</h2>
+                  <span className="tpanel-sub">htop telemetry :: live host</span>
+                </div>
+                <div className="meters-stack">
+                  <SegmentedMeter
+                    label="CPU"
+                    percent={sys?.cpu_percent}
+                    primaryValue={
+                      sys?.cpu_percent != null ? `${sys.cpu_percent.toFixed(1)}%` : "—"
+                    }
+                    meta={[
+                      sys?.cpu_cores ? `${sys.cpu_cores} cores` : null,
+                      sys?.cpu_temp_c != null ? `temp ${sys.cpu_temp_c.toFixed(1)}°C` : null,
+                      sys?.load_avg ? `load ${sys.load_avg.join(" ")}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "Host CPU counters"}
+                  />
+                  <SegmentedMeter
+                    label="RAM"
+                    percent={sys?.ram_used_percent}
+                    primaryValue={
+                      sys?.ram_used_percent != null
+                        ? `${sys.ram_used_percent.toFixed(1)}% (${formatGiB(sys.ram_used_mib)} / ${formatGiB(sys.ram_total_mib)})`
+                        : "—"
+                    }
+                    meta={
+                      sys?.ram_available_mib != null
+                        ? `available ${formatGiB(sys.ram_available_mib)} (${count(Math.round(sys.ram_available_mib))} MiB free)`
+                        : sys?.ram_used_mib != null
+                          ? `${count(Math.round(sys.ram_used_mib))} / ${count(Math.round(sys.ram_total_mib || 0))} MiB`
+                          : "Memory counters unavailable"
+                    }
+                  />
+                  <SegmentedMeter
+                    label={`GPU${gpu?.name ? ` (${gpu.name})` : ""}`}
+                    percent={gpu?.utilization_percent}
+                    primaryValue={
+                      gpu ? `${gpu.utilization_percent.toFixed(0)}%` : "—"
+                    }
+                    meta={
+                      gpu
+                        ? [
+                            gpu.temp_c != null ? `temp ${gpu.temp_c.toFixed(0)}°C` : null,
+                            gpu.power_draw_w != null && gpu.power_limit_w != null
+                              ? `power ${gpu.power_draw_w.toFixed(1)}W / ${gpu.power_limit_w.toFixed(0)}W`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "NVIDIA telemetry"
+                        : "GPU telemetry unavailable"
+                    }
+                  />
+                  <SegmentedMeter
+                    label="VRAM"
+                    percent={vramPercent}
+                    accent="blue"
+                    primaryValue={
+                      gpu
+                        ? `${vramPercent != null ? vramPercent.toFixed(1) : "0"}% (${count(Math.round(gpu.used_mib))} / ${count(Math.round(gpu.total_mib))} MiB)`
+                        : "—"
+                    }
+                    meta={
+                      gpu
+                        ? `free ${count(Math.round(gpu.free_mib ?? Math.max(0, gpu.total_mib - gpu.used_mib)))} MiB · min_free_policy 4,096 MiB`
+                        : "VRAM telemetry unavailable"
+                    }
+                  />
+                  <SegmentedMeter
+                    label={`DISK (${sys?.disk?.mount || "/"})`}
+                    percent={sys?.disk?.used_percent}
+                    accent="blue"
+                    primaryValue={
+                      sys?.disk
+                        ? `${sys.disk.used_percent.toFixed(1)}% (${count(sys.disk.used_gib)} / ${count(sys.disk.total_gib)} GiB)`
+                        : "—"
+                    }
+                    meta={
+                      sys?.disk
+                        ? [
+                            `avail ${count(sys.disk.available_gib)} GiB`,
+                            sys.disk.nvme_temp_c != null
+                              ? `nvme ${sys.disk.nvme_temp_c.toFixed(1)}°C`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : "Disk telemetry unavailable"
+                    }
+                  />
+                </div>
+              </section>
+
+              <section id="sec-services" className="tpanel">
+                <div className="tpanel-head">
+                  <h2>[ SERVICE STATUS ]</h2>
+                  <span className="tpanel-sub">systemd & containers</span>
+                </div>
+                <table className="ttable">
+                  <thead>
+                    <tr>
+                      <th>UNIT / SERVICE</th>
+                      <th>STATE</th>
+                      <th>DETAIL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>ai-staging.service</td>
+                      <td>
+                        <TBadge
+                          state={
+                            data.service.state === "running"
+                              ? "processing"
+                              : data.service.state
+                          }
+                        />
+                      </td>
+                      <td>
+                        {data.service.active}/{data.service.sub} · workers={count(data.service.worker_count)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>ai-staging.timer</td>
+                      <td>
+                        <TBadge
+                          state={data.schedule.timer_active ? "active" : "disabled"}
+                        />
+                      </td>
+                      <td>
+                        {data.schedule.timer_enabled ? "enabled" : "disabled"} · next{" "}
+                        {formatDate(data.schedule.next_run_utc, timezone)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>lrclib.service</td>
+                      <td>
+                        <TBadge state={data.lrclib.service.active} />
+                      </td>
+                      <td>
+                        timer={data.lrclib.timer.active} · writes={count(data.lrclib.writes)} · no_match={count(data.lrclib.no_match)}
+                      </td>
+                    </tr>
+                    {data.health.map((h, i) => (
+                      <tr key={`${h.name}-${i}`}>
+                        <td>{h.name}</td>
+                        <td>
+                          <TBadge state={h.state === "healthy" ? "running" : h.state} />
+                        </td>
+                        <td>{h.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
             </div>
-          )}
-          {data && fresh.stale && (
-            <div className="message-banner stale-banner" role="status">
-              <TriangleAlert size={18} />
-              <div>
-                <strong>
-                  {fresh.ageSeconds === null || (fresh.ageSeconds ?? 0) < 0
-                    ? "Source freshness cannot be verified."
-                    : "This collection is more than 90 seconds old."}
-                </strong>
-                <p>
-                  Service state and worker counts below are last observed, not a
-                  claim about the system right now.
-                </p>
-              </div>
+
+            {/* BAND 3: [ CURRENT PROCESSING ] + [ SCHEDULER ] + [ LAST RUN SUMMARY ] */}
+            <div className="grid-3col">
+              <section id="sec-processing" className="tpanel">
+                <div className="tpanel-head">
+                  <h2>[ CURRENT PROCESSING ]</h2>
+                  <TBadge
+                    state={
+                      data.service.state === "running" ? "processing" : data.service.state
+                    }
+                  />
+                </div>
+                {data.service.state === "running" && data.service.current_track ? (
+                  <div className="kv-table">
+                    <div>
+                      <span>TRACK</span>
+                      <strong className="blue-text">{data.service.current_track.title}</strong>
+                    </div>
+                    <div>
+                      <span>ARTIST</span>
+                      <strong>{data.service.current_track.artist || "—"}</strong>
+                    </div>
+                    <div>
+                      <span>STAGE</span>
+                      <strong className="green-text">{data.service.heartbeat_stage || "processing"}</strong>
+                    </div>
+                    <div>
+                      <span>WORKERS</span>
+                      <strong>{count(data.service.worker_count)} active container</strong>
+                    </div>
+                    <div>
+                      <span>HEARTBEAT</span>
+                      <strong>{formatDate(data.service.heartbeat_utc, timezone)}</strong>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="kv-table">
+                    <div>
+                      <span>WORKER</span>
+                      <strong className="yellow-text">Standby (0 active containers)</strong>
+                    </div>
+                    <div>
+                      <span>WINDOW</span>
+                      <strong>
+                        {data.schedule.in_window ? "Inside schedule window" : "Outside schedule window"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span>LAST STAGE</span>
+                      <strong>{data.service.heartbeat_stage || "Not recorded"}</strong>
+                    </div>
+                    <div>
+                      <span>HEARTBEAT</span>
+                      <strong>{formatDate(data.service.heartbeat_utc, timezone)}</strong>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section id="sec-scheduler" className="tpanel">
+                <div className="tpanel-head">
+                  <h2>[ SCHEDULER ]</h2>
+                  <TBadge state={data.schedule.in_window ? "active" : "idle"} />
+                </div>
+                <div className="sched-window">
+                  <strong>
+                    {data.schedule.start} – {data.schedule.end}
+                  </strong>
+                  <span className="grey-text">{timezone}</span>
+                </div>
+                <div className="sched-rail" role="img" aria-label="24-hour daily processing schedule">
+                  {rail && (
+                    <span
+                      className="sched-fill"
+                      style={{ left: `${rail.left}%`, width: `${rail.width}%` }}
+                    />
+                  )}
+                  {Array.from({ length: 24 }, (_, idx) => (
+                    <i key={idx} />
+                  ))}
+                </div>
+                <div className="sched-ticks">
+                  <span>00</span>
+                  <span>06</span>
+                  <span>12</span>
+                  <span>18</span>
+                  <span>24</span>
+                </div>
+                <div className="kv-table">
+                  <div>
+                    <span>NEXT RUN</span>
+                    <strong>{formatDate(data.schedule.next_run_utc, timezone)}</strong>
+                  </div>
+                  <div>
+                    <span>CONCURRENCY</span>
+                    <strong>
+                      {data.schedule.sequential ? "Sequential" : "Parallel"} · max {data.schedule.max_heavy_jobs} heavy job
+                    </strong>
+                  </div>
+                </div>
+              </section>
+
+              <section id="sec-lastrun" className="tpanel">
+                <div className="tpanel-head">
+                  <h2>[ LAST RUN SUMMARY ]</h2>
+                  <TBadge
+                    state={data.last_run.status === "completed" ? "active" : data.last_run.status}
+                    customLabel={
+                      data.last_run.status === "completed"
+                        ? "[COMPLETED]"
+                        : statusToken(data.last_run.status).label
+                    }
+                  />
+                </div>
+                <div className="kv-table">
+                  <div>
+                    <span>STARTED</span>
+                    <strong>{formatDate(data.last_run.started_utc, timezone)}</strong>
+                  </div>
+                  <div>
+                    <span>FINISHED</span>
+                    <strong>{formatDate(data.last_run.finished_utc, timezone)}</strong>
+                  </div>
+                  <div>
+                    <span>PROCESSED</span>
+                    <strong className="green-text">{count(data.last_run.processed)}</strong>
+                  </div>
+                  <div>
+                    <span>FAILED / DEFERRED</span>
+                    <strong>
+                      <span className={data.last_run.failed ? "red-text" : ""}>
+                        {count(data.last_run.failed)}
+                      </span>
+                      {" / "}
+                      <span className={data.last_run.deferred ? "yellow-text" : ""}>
+                        {count(data.last_run.deferred)}
+                      </span>
+                    </strong>
+                  </div>
+                  <div>
+                    <span>STOP REASON</span>
+                    <strong className="blue-text">{data.last_run.stopped_reason || "—"}</strong>
+                  </div>
+                </div>
+              </section>
             </div>
-          )}
-          {!data && (
-            <section className="panel first-load" aria-live="polite">
-              {loading ? (
-                <>
-                  <Loader2 className="refresh-spin" size={28} />
-                  <h2>Reading the local service…</h2>
-                  <p>
-                    Waiting for the first real status collection. No sample data
-                    is shown.
-                  </p>
-                </>
+
+            {/* BAND 4: [ PENDING TRACKS ] */}
+            <section id="sec-pending" className="tpanel">
+              <div className="tpanel-head">
+                <h2>[ PENDING TRACKS ]</h2>
+                <div className="tpanel-controls">
+                  <span className="tpanel-sub">
+                    {count(data.pending.length)} eligible tracks
+                  </span>
+                  <input
+                    type="search"
+                    className="term-input"
+                    placeholder="filter pending..."
+                    value={pendingQuery}
+                    onChange={e => {
+                      setPendingQuery(e.target.value);
+                      setPendingPage(1);
+                    }}
+                    aria-label="Filter pending tracks"
+                  />
+                </div>
+              </div>
+              {pendingPaged.items.length === 0 ? (
+                <div className="empty-inline">
+                  [QUEUE EMPTY] No eligible tracks waiting for the next midnight AI staging window.
+                </div>
               ) : (
                 <>
-                  <CircleHelp size={30} />
-                  <h2>No status data available</h2>
-                  <p>
-                    Check the collector and LAN server. Unknown is not zero.
-                  </p>
-                  <button
-                    className="refresh-button"
-                    onClick={() => void refresh()}
-                  >
-                    <RefreshCw size={15} />
-                    Try again
-                  </button>
+                  <div className="table-scroll">
+                    <table className="ttable">
+                      <thead>
+                        <tr>
+                          <th>TRACK</th>
+                          <th>ARTIST</th>
+                          <th>EXISTING LRC</th>
+                          <th>STATE</th>
+                          <th>TRACK ID</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pendingPaged.items.map(t => (
+                          <tr key={t.id}>
+                            <td><strong>{t.title}</strong></td>
+                            <td>{t.artist || "—"}</td>
+                            <td>{t.existing_lrc_kind || t.detail || "missing"}</td>
+                            <td><TBadge state={t.state} /></td>
+                            <td className="grey-text">{t.id.slice(0, 12)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="tpager">
+                    <span>
+                      {(pendingPaged.page - 1) * 8 + 1}–{Math.min(pendingPaged.page * 8, pendingFiltered.length)} of {count(pendingFiltered.length)}
+                    </span>
+                    <div>
+                      <button
+                        type="button"
+                        className="tbtn-xs"
+                        disabled={pendingPaged.page <= 1}
+                        onClick={() => setPendingPage(p => p - 1)}
+                      >
+                        [ PREV ]
+                      </button>
+                      <span>
+                        {pendingPaged.page}/{pendingPaged.pages}
+                      </span>
+                      <button
+                        type="button"
+                        className="tbtn-xs"
+                        disabled={pendingPaged.page >= pendingPaged.pages}
+                        onClick={() => setPendingPage(p => p + 1)}
+                      >
+                        [ NEXT ]
+                      </button>
+                    </div>
+                  </div>
                 </>
               )}
             </section>
-          )}
-          {data && (
-            <>
-              <StateBand data={data} stale={fresh.stale || Boolean(error)} />
-              <Summary data={data} />
-              <div className="safety-strip">
-                <Badge
-                  tone={data.publication_enabled === false ? "green" : "amber"}
-                >
-                  <LockKeyhole size={11} />
-                  {data.publication_enabled === false
-                    ? "Publication disabled"
-                    : data.publication_enabled === true
-                      ? "Warning: publication enabled"
-                      : "Publication unknown"}
-                </Badge>
-                <span>Staged is not approved or published.</span>
-              </div>
-              {data.publication_enabled !== false && (
-                <div className="message-banner stale-banner" role="status">
-                  <TriangleAlert size={18} />
-                  <div>
-                    <strong>
-                      {data.publication_enabled === true
-                        ? "Warning: the source reports publication enabled."
-                        : "Publication setting is unknown."}
-                    </strong>
-                    <p>
-                      This dashboard cannot change the policy. Review the source
-                      configuration on the host.
-                    </p>
-                  </div>
+
+            {/* BAND 5: [ LYRICS REVIEW QUEUE ] + Integrated Workbench */}
+            <section id="sec-review" className="tpanel">
+              <div className="tpanel-head">
+                <h2>[ LYRICS REVIEW QUEUE ]</h2>
+                <div className="tpanel-controls">
+                  <input
+                    type="search"
+                    className="term-input"
+                    placeholder="search title, artist, lang, ID..."
+                    value={reviewQuery}
+                    onChange={e => {
+                      setReviewQuery(e.target.value);
+                      setReviewPage(1);
+                    }}
+                    aria-label="Search review queue"
+                  />
+                  <select
+                    className="term-select"
+                    value={reviewStatus}
+                    onChange={e => {
+                      setReviewStatus(e.target.value);
+                      setReviewPage(1);
+                    }}
+                    aria-label="Filter review queue by status"
+                  >
+                    <option value="all">ALL ({count(data.ledger.length)})</option>
+                    <option value="review">[REVIEW] ({count(data.counts.staged_review)})</option>
+                    <option value="approved">[APPROVED] ({count(data.counts.approved ?? 0)})</option>
+                    <option value="rejected">[REJECTED] ({count(data.counts.rejected_review ?? 0)})</option>
+                    <option value="published">[PUBLISHED] ({count(data.counts.published ?? 0)})</option>
+                    <option value="rejected_instrumental">[INSTRUMENTAL] ({count(data.counts.rejected)})</option>
+                  </select>
+                  <button
+                    type="button"
+                    className={`tbtn ${flaggedOnly ? "tbtn-yellow" : ""}`}
+                    onClick={() => {
+                      setFlaggedOnly(v => !v);
+                      setReviewPage(1);
+                    }}
+                  >
+                    [ FLAGGED ONLY: {flaggedOnly ? "ON" : "OFF"} ]
+                  </button>
                 </div>
+              </div>
+
+              {selectedTrack && (
+                <LyricsWorkbench
+                  track={selectedTrack}
+                  initialTab={workbenchTab}
+                  transport={transport}
+                  timezone={timezone}
+                  session={session}
+                  onRequireAuth={() => setAuthModalOpen(true)}
+                  onActionComplete={refresh}
+                  onOpenPublish={(t, d) => {
+                    setPublishError(null);
+                    setPublishModal({ track: t, detail: d });
+                  }}
+                  onClose={() => setSelectedTrack(null)}
+                />
               )}
-              {section === "overview" && (
+
+              {reviewPaged.items.length === 0 ? (
+                <div className="empty-inline">
+                  -- no tracks match the current review filter --
+                </div>
+              ) : (
                 <>
-                  <div className="content-grid">
-                    <div className="column-stack">
-                      <TrackList
-                        title="Next in the queue"
-                        description="Eligible tracks from the current wrapper. Expand a row for source details."
-                        tracks={data.pending.slice(0, 5)}
-                        compact
-                        {...trackProps}
-                        emptyTitle={
-                          data.counts.ai_pending === 0
-                            ? "The queue is clear"
-                            : "No pending rows available"
-                        }
-                        emptyDescription={
-                          data.counts.ai_pending === 0
-                            ? "The wrapper reports no eligible tracks in its current discovery."
-                            : "The queue source has not supplied track rows. Check source warnings below."
-                        }
-                        action={
-                          <button
-                            className="text-link"
-                            onClick={() => navigate("queue")}
-                          >
-                            View queue <ArrowRight size={14} />
-                          </button>
-                        }
-                      />
-                      <Coverage data={data} />
-                    </div>
-                    <div className="column-stack">
-                      <Schedule data={data} />
-                      <HealthPanel data={data} />
-                    </div>
+                  <div className="table-scroll">
+                    <table className="ttable">
+                      <thead>
+                        <tr>
+                          <th>TRACK / ARTIST</th>
+                          <th>STATUS</th>
+                          <th>LANG / MODEL</th>
+                          <th>LINES</th>
+                          <th>SIGNALS</th>
+                          <th>ACTIONS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {reviewPaged.items.map(t => {
+                          const effState = t.review_state || t.state;
+                          const dl = artifactUrl(t, transport);
+                          const isSelected = selectedTrack?.id === t.id;
+                          const hasArtifact = Boolean(t.artifact_available);
+                          const isInstr = t.state === "rejected_instrumental";
+                          return (
+                            <tr
+                              key={t.id}
+                              className={isSelected ? "row-selected" : undefined}
+                            >
+                              <td>
+                                <div className="track-cell">
+                                  <strong>{t.title}</strong>
+                                  <span className="grey-text">
+                                    {t.artist || "—"} · {t.id.slice(0, 10)}
+                                    {t.version_count ? ` · v${t.version_count}` : ""}
+                                  </span>
+                                </div>
+                              </td>
+                              <td>
+                                <TBadge state={effState} />
+                              </td>
+                              <td>
+                                {t.language || "—"} / {t.method || "—"}
+                              </td>
+                              <td>{count(t.line_count)}</td>
+                              <td>
+                                {t.signals?.length || t.phrase_hits?.length ? (
+                                  <span className="yellow-text">
+                                    {(t.signals?.length || 0) + (t.phrase_hits?.length || 0)} flag
+                                  </span>
+                                ) : (
+                                  <span className="grey-text">none</span>
+                                )}
+                              </td>
+                              <td className="action-cell">
+                                <button
+                                  type="button"
+                                  className="tbtn-xs tbtn-blue"
+                                  disabled={!hasArtifact && isInstr}
+                                  onClick={() => {
+                                    setSelectedTrack(t);
+                                    setWorkbenchTab("sync");
+                                  }}
+                                >
+                                  [ PLAY ]
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tbtn-xs"
+                                  disabled={!hasArtifact}
+                                  onClick={() => {
+                                    setSelectedTrack(t);
+                                    setWorkbenchTab("edit");
+                                  }}
+                                >
+                                  [ EDIT ]
+                                </button>
+                                {dl ? (
+                                  <a className="tbtn-xs" href={dl} download>
+                                    [ DOWNLOAD LRC ]
+                                  </a>
+                                ) : (
+                                  <button type="button" className="tbtn-xs" disabled>
+                                    [ DOWNLOAD LRC ]
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="tbtn-xs tbtn-green"
+                                  disabled={!hasArtifact || rowBusyId === t.id}
+                                  onClick={() => void quickReviewAction(t, "approve")}
+                                >
+                                  [ APPROVE ]
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tbtn-xs tbtn-red"
+                                  disabled={!hasArtifact || rowBusyId === t.id}
+                                  onClick={() => void quickReviewAction(t, "reject")}
+                                >
+                                  [ REJECT ]
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tbtn-xs tbtn-green"
+                                  disabled={!hasArtifact || rowBusyId === t.id}
+                                  onClick={() => void openPublishForTrack(t)}
+                                >
+                                  [ PUBLISH ]
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                  <div className="content-grid equal-grid">
-                    <Policy data={data} />
-                    <Lrclib data={data} />
-                  </div>
-                  <div className="section-linkbar">
+                  <div className="tpager">
+                    <span>
+                      {(reviewPaged.page - 1) * 12 + 1}–{Math.min(reviewPaged.page * 12, reviewFiltered.length)} of {count(reviewFiltered.length)} records
+                    </span>
                     <div>
-                      <FileClock size={18} />
+                      <button
+                        type="button"
+                        className="tbtn-xs"
+                        disabled={reviewPaged.page <= 1}
+                        onClick={() => setReviewPage(p => p - 1)}
+                      >
+                        [ PREV ]
+                      </button>
                       <span>
-                        <strong>Looking for the last run?</strong> Historical
-                        reports live in Activity, separate from current ledger
-                        totals.
+                        {reviewPaged.page}/{reviewPaged.pages}
                       </span>
+                      <button
+                        type="button"
+                        className="tbtn-xs"
+                        disabled={reviewPaged.page >= reviewPaged.pages}
+                        onClick={() => setReviewPage(p => p + 1)}
+                      >
+                        [ NEXT ]
+                      </button>
                     </div>
-                    <button
-                      className="text-link"
-                      onClick={() => navigate("activity")}
-                    >
-                      View activity <ArrowRight size={14} />
-                    </button>
                   </div>
                 </>
               )}
-              {section === "queue" && (
-                <div className="column-stack">
-                  <TrackList
-                    title="Pending · current eligible queue"
-                    description="Exact discovery rows from the current wrapper. LRCLIB no-match counts are not included."
-                    tracks={data.pending}
-                    {...trackProps}
-                    emptyTitle={
-                      data.counts.ai_pending === 0
-                        ? "The queue is clear"
-                        : "Pending rows unavailable"
-                    }
-                    emptyDescription={
-                      data.counts.ai_pending === 0
-                        ? "No eligible work was found by the current wrapper."
-                        : "No rows were supplied. A missing queue is not evidence of zero pending work."
-                    }
-                  />
-                  <div className="ledger-breakdown">
-                    <span>Current ledger outcomes</span>
-                    <Badge tone="amber">
-                      {count(data.counts.rejected)} rejected / instrumental
-                    </Badge>
-                    <Badge tone="danger">
-                      {count(data.counts.failed)} failed
-                    </Badge>
-                    <Badge>{count(data.counts.deferred)} deferred</Badge>
-                  </div>
-                  <TrackList
-                    title="Results · current persistent ledger"
-                    description="Recorded AI outcomes for the current library. Staged candidates still need review; historical pilot results are not included here."
-                    tracks={data.ledger}
-                    {...trackProps}
-                    emptyTitle="No current ledger rows available"
-                    emptyDescription="No current-library outcomes were supplied. Historical pilot reports, if present, are listed under Activity."
-                  />
-                </div>
-              )}
-              {section === "activity" && (
-                <div className="column-stack">
-                  <LastRun data={data} />
-                  <TrackList
-                    title="Historical pilot results"
-                    description={`${count(data.counts.historical_results)} historical results reported. These are dated reports, not the current run, live progress or current-ledger completions.`}
-                    tracks={data.history.map(track => ({
-                      ...track,
-                      provenance: "Historical pilot",
-                    }))}
-                    {...trackProps}
-                    emptyTitle="No historical reports available"
-                    emptyDescription="No pilot results were supplied in this collection."
-                  />
-                  <div className="content-grid equal-grid">
-                    <HealthPanel data={data} />
-                    <Lrclib data={data} />
-                  </div>
-                </div>
-              )}
-              {section === "review" && (
-                <div className="column-stack">
-                  <div className="review-intro">
-                    <TriangleAlert size={21} />
-                    <div>
-                      <strong>
-                        Flags are prompts for a human check, not a verdict.
-                      </strong>
-                      <p>
-                        Phrase matches and quality signals can be wrong. No
-                        numeric quality score represents human-validated
-                        accuracy. Nothing can be approved, rejected or published
-                        from this dashboard.
-                      </p>
-                      <small>
-                        {count(data.counts.flagged_results)} flagged results
-                        reported by the source · {count(reviewTracks.length)}{" "}
-                        supplied rows with review signals
-                      </small>
-                    </div>
-                  </div>
-                  <TrackList
-                    title="Needs a closer look"
-                    description="Flagged current-ledger candidates and historical pilots are labeled separately. Expand a row to read signals and unverified phrase hits as plain text."
-                    tracks={reviewTracks}
-                    {...trackProps}
-                    showReview
-                    emptyTitle="No flagged rows supplied"
-                    emptyDescription="There are no review signals in the supplied result rows. This does not mean the lyrics have been manually validated."
-                  />
-                  <Policy data={data} />
-                </div>
-              )}
-              {!!data.warnings.length && (
-                <details className="source-warnings">
-                  <summary>
-                    <AlertCircle size={16} />
-                    <strong>Source warnings</strong>
-                    <span>{data.warnings.length}</span>
-                    <ChevronDown size={15} />
-                  </summary>
-                  <ul>
-                    {data.warnings.map((warning, index) => (
-                      <li key={index}>{warning}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              <footer className="dashboard-footer">
-                <span>
-                  <AudioLines size={14} />
-                  Lyrics Sync <span className="footer-divider">/</span> Local by
-                  design.
+            </section>
+
+            {/* BAND 6: [ PUBLICATION HISTORY ] */}
+            <section id="sec-publications" className="tpanel">
+              <div className="tpanel-head">
+                <h2>[ PUBLICATION HISTORY ]</h2>
+                <span className="tpanel-sub">
+                  {count(data.publications?.length ?? 0)} audit entries
                 </span>
-                <span>
-                  <LockKeyhole size={11} />
-                  Read only · No library writes
-                </span>
-              </footer>
-            </>
-          )}
-        </main>
-      </div>
+              </div>
+              {!data.publications || data.publications.length === 0 ? (
+                <div className="empty-inline">
+                  No publication events recorded yet. Staged candidates stay outside the music library until explicitly published.
+                </div>
+              ) : (
+                <div className="table-scroll">
+                  <table className="ttable">
+                    <thead>
+                      <tr>
+                        <th>TIMESTAMP</th>
+                        <th>TRACK</th>
+                        <th>TARGET FILE</th>
+                        <th>STATUS</th>
+                        <th>SHA-256</th>
+                        <th>OPERATOR / NOTE</th>
+                        <th>ACTION</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.publications.map(pub => (
+                        <tr key={pub.id}>
+                          <td>{formatDate(pub.timestamp_utc, timezone)}</td>
+                          <td>
+                            <strong>{pub.title || pub.track_id}</strong>
+                            {pub.artist ? <span className="grey-text"> / {pub.artist}</span> : null}
+                          </td>
+                          <td className="blue-text">{pub.target_filename || "—"}</td>
+                          <td>
+                            <TBadge
+                              state={pub.rolled_back ? "rolled_back" : pub.status}
+                            />
+                          </td>
+                          <td className="grey-text">
+                            {(pub.target_sha256 || pub.candidate_sha256 || "—").slice(0, 12)}
+                          </td>
+                          <td className="grey-text">
+                            {pub.operator ? `${pub.operator}` : "system"}
+                            {pub.reason ? ` :: ${pub.reason}` : ""}
+                          </td>
+                          <td className="action-cell">
+                            {pub.status === "written" && !pub.rolled_back ? (
+                              <button
+                                type="button"
+                                className="tbtn-xs tbtn-yellow"
+                                onClick={() => {
+                                  if (transport !== "live") {
+                                    setBannerMsg({ tone: "yellow", text: "Rollback requires the live LAN server." });
+                                    return;
+                                  }
+                                  if (!session.authenticated) {
+                                    setAuthModalOpen(true);
+                                    return;
+                                  }
+                                  setRollbackError(null);
+                                  setRollbackModal(pub);
+                                }}
+                              >
+                                [ ROLLBACK ]
+                              </button>
+                            ) : (
+                              <span className="grey-text">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            {/* BAND 7: [ ACTIVITY LOG ] */}
+            <ActivityLogPanel
+              entries={data.activity_log || []}
+              timezone={timezone}
+              transport={transport}
+            />
+
+            {/* BAND 8: [ SYSTEM SETTINGS ] */}
+            <section id="sec-settings" className="tpanel">
+              <div className="tpanel-head">
+                <h2>[ SYSTEM SETTINGS ]</h2>
+                <span className="tpanel-sub">guardrails & runtime policy (read-only)</span>
+              </div>
+              <div className="grid-3col settings-grid">
+                <div className="kv-table">
+                  <div>
+                    <span>AUTO PUBLICATION</span>
+                    <TBadge
+                      state={data.publication_enabled === false ? "disabled" : "running"}
+                    />
+                  </div>
+                  <div>
+                    <span>SYNC LYRICS PROTECTION</span>
+                    <strong className="green-text">ENFORCED</strong>
+                  </div>
+                  <div>
+                    <span>AUDIO FILE ACCESS</span>
+                    <strong className="green-text">READ-ONLY</strong>
+                  </div>
+                  <div>
+                    <span>OPERATOR AUTH</span>
+                    <strong>
+                      {session.authenticated
+                        ? `Jellyfin Admin (${session.username})`
+                        : "Locked (read-only mode)"}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="kv-table">
+                  <div>
+                    <span>DEFAULT MODEL</span>
+                    <strong>{data.policy.default_model}</strong>
+                  </div>
+                  <div>
+                    <span>ESCALATION</span>
+                    <strong>{data.policy.escalation.join(" -> ") || "—"}</strong>
+                  </div>
+                  <div>
+                    <span>DEMUCS VOCAL SEP</span>
+                    <strong>{data.policy.demucs}</strong>
+                  </div>
+                  <div>
+                    <span>HALLUCINATION POLICY</span>
+                    <strong>{data.policy.flag_only ? "Flag-only review" : "Filter"}</strong>
+                  </div>
+                </div>
+
+                <div className="kv-table">
+                  <div>
+                    <span>LRCLIB LAST RUN</span>
+                    <strong>{formatDate(data.lrclib.last_run_utc, timezone)}</strong>
+                  </div>
+                  <div>
+                    <span>LRCLIB QUERIED / WRITES</span>
+                    <strong>
+                      {count(data.lrclib.queried)} / {count(data.lrclib.writes)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>LRCLIB NO-MATCH / ERR</span>
+                    <strong>
+                      {count(data.lrclib.no_match)} / {count(data.lrclib.errors)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>HISTORICAL PILOTS</span>
+                    <button
+                      type="button"
+                      className="tbtn-xs"
+                      onClick={() => setShowHistorical(v => !v)}
+                    >
+                      [{showHistorical ? "HIDE" : "SHOW"} {count(data.history.length)}]
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {showHistorical && data.history.length > 0 && (
+                <div className="historical-drawer">
+                  <div className="tpanel-sub">
+                    HISTORICAL PILOT REPORTS (SEPARATE FROM CURRENT LEDGER)
+                  </div>
+                  <div className="table-scroll">
+                    <table className="ttable">
+                      <thead>
+                        <tr>
+                          <th>TRACK</th>
+                          <th>ARTIST</th>
+                          <th>STATE</th>
+                          <th>MODEL</th>
+                          <th>DURATION</th>
+                          <th>UPDATED</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.history.map((h, i) => (
+                          <tr key={`${h.id}-${i}`}>
+                            <td>{h.title}</td>
+                            <td>{h.artist || "—"}</td>
+                            <td><TBadge state={h.state} /></td>
+                            <td>{h.method || "—"}</td>
+                            <td>{duration(h.duration_seconds)}</td>
+                            <td>{formatDate(h.updated_utc, timezone)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {/* Modals */}
+      <OperatorAuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={s => {
+          setSession(s);
+          setAuthModalOpen(false);
+          setBannerMsg({
+            tone: "green",
+            text: `Operator session unlocked for Jellyfin administrator "${s.username}".`,
+          });
+        }}
+      />
+
+      <PublishConfirmModal
+        track={publishModal?.track || null}
+        detail={publishModal?.detail || null}
+        busy={publishBusy}
+        error={publishError}
+        onClose={() => {
+          if (!publishBusy) setPublishModal(null);
+        }}
+        onConfirm={() => void confirmPublish()}
+      />
+
+      <RollbackConfirmModal
+        record={rollbackModal}
+        busy={rollbackBusy}
+        error={rollbackError}
+        onClose={() => {
+          if (!rollbackBusy) setRollbackModal(null);
+        }}
+        onConfirm={() => void confirmRollback()}
+      />
     </div>
   );
 }

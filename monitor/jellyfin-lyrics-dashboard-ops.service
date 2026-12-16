@@ -1,0 +1,33 @@
+[Unit]
+Description=Jellyfin Lyrics Sync narrowly scoped review and publication daemon
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=lyrics-dash
+RuntimeDirectory=jellyfin-lyrics-dashboard-ops
+RuntimeDirectoryMode=0750
+Environment=LYRICS_SYNC_ROOT=/srv/appdata/jellyfin-lyrics-sync
+Environment=LYRICS_MUSIC_ROOT=/srv/shares/media/JellyMusic
+Environment=DASHBOARD_STATE_DIR=/var/lib/jellyfin-lyrics-dashboard
+Environment=DASHBOARD_OPS_SOCKET=/run/jellyfin-lyrics-dashboard-ops/ops.sock
+Environment=DASHBOARD_GROUP=lyrics-dash
+Environment=JELLYFIN_LOCAL_URL=http://127.0.0.1:8096
+ExecStart=/usr/bin/python3 /opt/jellyfin-lyrics-dashboard/ops_daemon.py
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadOnlyPaths=/opt/jellyfin-lyrics-dashboard /srv/appdata/jellyfin-lyrics-sync/config /srv/appdata/jellyfin-lyrics-sync/reports /srv/appdata/jellyfin-lyrics-sync/work
+ReadWritePaths=/srv/appdata/jellyfin-lyrics-sync/ledger /srv/appdata/jellyfin-lyrics-sync/staging /srv/appdata/jellyfin-lyrics-sync/backups /var/lib/jellyfin-lyrics-dashboard /srv/shares/media/JellyMusic /run/jellyfin-lyrics-dashboard-ops
+
+[Install]
+WantedBy=multi-user.target
