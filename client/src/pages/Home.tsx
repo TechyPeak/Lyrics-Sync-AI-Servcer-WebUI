@@ -1094,7 +1094,7 @@ export default function Home() {
               ) : (
                 <>
                   <div className="table-scroll">
-                    <table className="ttable">
+                    <table className="ttable lyrics-queue-table review-queue-table">
                       <thead>
                         <tr>
                           <th>TRACK / ARTIST</th>
@@ -1251,7 +1251,7 @@ export default function Home() {
               ) : (
                 <>
                   <div className="table-scroll">
-                    <table className="ttable">
+                    <table className="ttable lyrics-queue-table approved-queue-table">
                       <thead>
                         <tr>
                           <th>TRACK / ARTIST</th>
