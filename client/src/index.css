@@ -842,40 +842,6 @@ button:disabled {
   font-size: 11px;
 }
 
-/* The two lyric queues use the full panel width while retaining compact rows. */
-.lyrics-queue-table {
-  width: 100%;
-  table-layout: fixed;
-}
-
-.review-queue-table {
-  min-width: 980px;
-}
-
-.review-queue-table th:nth-child(1),
-.review-queue-table td:nth-child(1) { width: 22%; }
-.review-queue-table th:nth-child(2),
-.review-queue-table td:nth-child(2) { width: 11%; }
-.review-queue-table th:nth-child(3),
-.review-queue-table td:nth-child(3) { width: 14%; }
-.review-queue-table th:nth-child(4),
-.review-queue-table td:nth-child(4) { width: 7%; }
-.review-queue-table th:nth-child(5),
-.review-queue-table td:nth-child(5) { width: 7%; }
-.review-queue-table th:nth-child(6),
-.review-queue-table td:nth-child(6) { width: 39%; }
-
-.approved-queue-table {
-  min-width: 760px;
-}
-
-.approved-queue-table th:nth-child(1),
-.approved-queue-table td:nth-child(1) { width: 24%; }
-.approved-queue-table th:nth-child(2),
-.approved-queue-table td:nth-child(2) { width: 18%; }
-.approved-queue-table th:nth-child(3),
-.approved-queue-table td:nth-child(3) { width: 58%; }
-
 .ttable th,
 .ttable td {
   padding: 7px 10px;
@@ -931,10 +897,6 @@ button:disabled {
   align-items: center;
   gap: 4px;
   flex-wrap: wrap;
-}
-
-.lyrics-queue-table .action-cell {
-  width: 100%;
 }
 
 .approved-notice {
