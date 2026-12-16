@@ -27,6 +27,7 @@ export function LyricsWorkbench({
   session,
   onRequireAuth,
   onActionComplete,
+  onRevisionSaved,
   onOpenPublish,
   onClose,
 }: {
@@ -37,6 +38,7 @@ export function LyricsWorkbench({
   session: AuthSession;
   onRequireAuth: () => void;
   onActionComplete: () => Promise<void>;
+  onRevisionSaved?: (message: string) => void;
   onOpenPublish: (track: Track, detail: LrcDetailResponse) => void;
   onClose: () => void;
 }) {
@@ -177,7 +179,8 @@ export function LyricsWorkbench({
   const callProtectedPost = async (
     endpoint: string,
     payload: Record<string, unknown>,
-    actionName: string
+    actionName: string,
+    refreshAfter = true
   ) => {
     if (transport !== "live") {
       setNotice({ tone: "yellow", text: "Management actions require the live LAN server." });
@@ -207,7 +210,7 @@ export function LyricsWorkbench({
         setNotice({ tone: "red", text: body.error || `Request failed (HTTP ${resp.status})` });
         return null;
       }
-      await onActionComplete();
+      if (refreshAfter) await onActionComplete();
       return body;
     } catch {
       setNotice({ tone: "red", text: "Network error communicating with server." });
@@ -221,14 +224,18 @@ export function LyricsWorkbench({
     const res = await callProtectedPost(
       `/api/review/${encodeURIComponent(track.id)}/edit`,
       { content: editorText, note: editNote.trim() },
-      "edit"
+      "edit",
+      false
     );
     if (res) {
       setDetail(res);
       setRawLrc(res.content);
       setEditorText(res.content);
       setEditNote("");
-      setNotice({ tone: "green", text: `Saved new LRC revision (SHA-256 ${res.sha256.slice(0, 12)}). Previous version archived.` });
+      const message = `[ REVISION SAVED ] New LRC revision stored (SHA-256 ${res.sha256.slice(0, 12)}). Previous version archived.`;
+      setNotice({ tone: "green", text: message });
+      onRevisionSaved?.(message);
+      await onActionComplete();
     }
   };
 

@@ -1079,6 +1079,7 @@ export default function Home() {
                   session={session}
                   onRequireAuth={() => setAuthModalOpen(true)}
                   onActionComplete={refresh}
+                  onRevisionSaved={message => setBannerMsg({ tone: "green", text: message })}
                   onOpenPublish={(t, d) => {
                     setPublishError(null);
                     setPublishModal({ track: t, detail: d });
@@ -1297,6 +1298,7 @@ export default function Home() {
                                       session={session}
                                       onRequireAuth={() => setAuthModalOpen(true)}
                                       onActionComplete={refresh}
+                                      onRevisionSaved={message => setBannerMsg({ tone: "green", text: message })}
                                       onOpenPublish={(track, detail) => {
                                         setPublishError(null);
                                         setPublishModal({ track, detail });

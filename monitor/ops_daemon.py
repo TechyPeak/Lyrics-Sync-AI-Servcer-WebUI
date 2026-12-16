@@ -504,6 +504,10 @@ class LyricsOpsService:
 
         entry = self._load_track_entry(track_id)
         staging_path = self._resolve_staging_path(entry)
+        rmap = self._get_review_map()
+        prior = rmap.get(track_id)
+        prior_state = str(prior.get('state') or '') if isinstance(prior, dict) else ''
+        effective_state = self._effective_review_state(track_id, rmap)
         old_sha = sha256_file(staging_path)
         new_sha = sha256_bytes(raw)
         if old_sha != new_sha:
@@ -512,15 +516,21 @@ class LyricsOpsService:
             aid = entry.get('artifact_id')
             if aid:
                 atomic_write_bytes(self.state_dir / 'artifacts' / f'{aid}.lrc', raw, mode=0o644)
-            rmap = self._get_review_map()
-            prior = rmap.get(track_id)
-            if isinstance(prior, dict) and prior.get('state') == 'approved':
-                history = list(prior.get('history') or []) if isinstance(prior.get('history'), list) else []
-                history.append(dict(prior))
-                rmap[track_id] = {**prior, 'state': 'review', 'updated_utc': utc_now(),
+            if effective_state in {'approved', 'published'} or prior_state in {'approved', 'published'}:
+                history = list(prior.get('history') or []) if isinstance(prior, dict) and isinstance(prior.get('history'), list) else []
+                if isinstance(prior, dict):
+                    history.append(dict(prior))
+                rmap[track_id] = {**(prior or {'track_id': track_id}), 'track_id': track_id,
+                                  'state': 'review', 'updated_utc': utc_now(),
                                   'operator': operator, 'note': 'Approval invalidated by edited staging candidate',
-                                  'history': history[-20:]}
+                                  'candidate_sha256': new_sha, 'history': history[-20:]}
                 self._save_review_map(rmap)
+                if effective_state == 'published':
+                    stg_ledger = self._load_json(self.staging_ledger_path, {})
+                    if isinstance(stg_ledger, dict) and isinstance(stg_ledger.get(track_id), dict):
+                        stg_ledger[track_id]['state'] = 'staged_review_required'
+                        stg_ledger[track_id]['updated_utc'] = utc_now()
+                        atomic_write_json(self.staging_ledger_path, stg_ledger, mode=0o644)
 
         audit = self._append_audit(
             'DONE',
