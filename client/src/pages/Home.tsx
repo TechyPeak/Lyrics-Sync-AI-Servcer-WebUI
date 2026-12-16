@@ -130,10 +130,12 @@ export default function Home() {
   const [reviewStatus, setReviewStatus] = useState("review");
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [reviewPage, setReviewPage] = useState(1);
+  const [approvedPage, setApprovedPage] = useState(1);
+  const [publicationPage, setPublicationPage] = useState(1);
   const [selectedTrack, setSelectedTrack] = useState<Track | null>(null);
+  const [editorLocation, setEditorLocation] = useState<"review" | "approved">("review");
   const [workbenchTab, setWorkbenchTab] = useState<"sync" | "edit" | "versions">("sync");
   const [rowBusyId, setRowBusyId] = useState<string | null>(null);
-  const [showAllApproved, setShowAllApproved] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ tone: "green" | "yellow" | "red"; text: string } | null>(null);
 
   // Publish / Rollback modals
@@ -210,7 +212,7 @@ export default function Home() {
     [data, pendingQuery]
   );
   const pendingPaged = useMemo(
-    () => pageTracks(pendingFiltered, pendingPage, 8),
+    () => pageTracks(pendingFiltered, pendingPage, 5),
     [pendingFiltered, pendingPage]
   );
 
@@ -225,7 +227,7 @@ export default function Home() {
     return filterTracks(rows, reviewQuery, reviewStatus);
   }, [data, reviewQuery, reviewStatus, flaggedOnly]);
   const reviewPaged = useMemo(
-    () => pageTracks(reviewFiltered, reviewPage, 12),
+    () => pageTracks(reviewFiltered, reviewPage, 5),
     [reviewFiltered, reviewPage]
   );
 
@@ -235,6 +237,27 @@ export default function Home() {
       .filter(t => t.review_state === "approved" || t.review_state === "published")
       .sort((a, b) => Date.parse(b.review_updated_utc || "") - Date.parse(a.review_updated_utc || ""));
   }, [data]);
+  const approvedPaged = useMemo(
+    () => pageTracks(approvedTracks, approvedPage, 5),
+    [approvedTracks, approvedPage]
+  );
+  const publicationPaged = useMemo(
+    () => pageTracks(data?.publications || [], publicationPage, 5),
+    [data?.publications, publicationPage]
+  );
+
+  useEffect(() => {
+    setPendingPage(page => Math.min(page, Math.max(1, Math.ceil(pendingFiltered.length / 5))));
+  }, [pendingFiltered.length]);
+  useEffect(() => {
+    setReviewPage(page => Math.min(page, Math.max(1, Math.ceil(reviewFiltered.length / 5))));
+  }, [reviewFiltered.length]);
+  useEffect(() => {
+    setApprovedPage(page => Math.min(page, Math.max(1, Math.ceil(approvedTracks.length / 5))));
+  }, [approvedTracks.length]);
+  useEffect(() => {
+    setPublicationPage(page => Math.min(page, Math.max(1, Math.ceil((data?.publications?.length || 0) / 5))));
+  }, [data?.publications?.length]);
 
   const quickReviewAction = async (track: Track, action: "approve" | "reject" | "revoke") => {
     if (transport !== "live") {
@@ -974,7 +997,7 @@ export default function Home() {
                   </div>
                   <div className="tpager">
                     <span>
-                      {(pendingPaged.page - 1) * 8 + 1}–{Math.min(pendingPaged.page * 8, pendingFiltered.length)} of {count(pendingFiltered.length)}
+                      {(pendingPaged.page - 1) * 5 + 1}–{Math.min(pendingPaged.page * 5, pendingFiltered.length)} of {count(pendingFiltered.length)}
                     </span>
                     <div>
                       <button
@@ -1047,7 +1070,7 @@ export default function Home() {
                 </div>
               </div>
 
-              {selectedTrack && (
+              {selectedTrack && editorLocation === "review" && (
                 <LyricsWorkbench
                   track={selectedTrack}
                   initialTab={workbenchTab}
@@ -1126,6 +1149,7 @@ export default function Home() {
                                   disabled={!hasArtifact && isInstr}
                                   onClick={() => {
                                     setSelectedTrack(t);
+                                    setEditorLocation("review");
                                     setWorkbenchTab("sync");
                                   }}
                                 >
@@ -1137,6 +1161,7 @@ export default function Home() {
                                   disabled={!hasArtifact}
                                   onClick={() => {
                                     setSelectedTrack(t);
+                                    setEditorLocation("review");
                                     setWorkbenchTab("edit");
                                   }}
                                 >
@@ -1184,7 +1209,7 @@ export default function Home() {
                   </div>
                   <div className="tpager">
                     <span>
-                      {(reviewPaged.page - 1) * 12 + 1}–{Math.min(reviewPaged.page * 12, reviewFiltered.length)} of {count(reviewFiltered.length)} records
+                      {(reviewPaged.page - 1) * 5 + 1}–{Math.min(reviewPaged.page * 5, reviewFiltered.length)} of {count(reviewFiltered.length)} records
                     </span>
                     <div>
                       <button
@@ -1216,12 +1241,7 @@ export default function Home() {
             <section id="sec-approved" className="tpanel">
               <div className="tpanel-head">
                 <h2>[ RECENT APPROVED LYRICS ]</h2>
-                <div className="tpanel-controls">
-                  <span className="tpanel-sub">{count(approvedTracks.length)} approved candidates</span>
-                  <button type="button" className="tbtn-xs" onClick={() => setShowAllApproved(v => !v)}>
-                    [ {showAllApproved ? "SHOW LATEST 10" : "VIEW ALL"} ]
-                  </button>
-                </div>
+                <span className="tpanel-sub">{count(approvedTracks.length)} approved candidates</span>
               </div>
               <div className="approved-notice">
                 Approved candidates are staged only. They are not published to Jellyfin until an operator confirms [ PUBLISH ].
@@ -1229,45 +1249,78 @@ export default function Home() {
               {approvedTracks.length === 0 ? (
                 <div className="empty-inline">-- no approved lyric candidates --</div>
               ) : (
-                <div className="table-scroll">
-                  <table className="ttable">
-                    <thead>
-                      <tr>
-                        <th>TRACK / ARTIST</th>
-                        <th>APPROVED DATE / TIME</th>
-                        <th>ACTIONS</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                  {(showAllApproved ? approvedTracks : approvedTracks.slice(0, 10)).map(t => {
-                    const pub = (data.publications || []).find(p => p.track_id === t.id && !p.rolled_back) ||
-                      (data.publications || []).find(p => p.track_id === t.id);
-                    const published = t.review_state === "published" || pub?.status === "written";
-                    const dl = artifactUrl(t, transport);
-                    return (
-                      <tr key={t.id}>
-                        <td>
-                          <div className="track-cell">
-                            <strong>{t.title}</strong>
-                            <span className="grey-text">{t.artist || "Unknown artist"}</span>
-                          </div>
-                        </td>
-                        <td>{formatDate(t.review_updated_utc, timezone)}</td>
-                        <td className="action-cell">
-                          <button type="button" className="tbtn-xs tbtn-blue" disabled={!t.audio_available} onClick={() => { setSelectedTrack(t); setWorkbenchTab("sync"); }}>[ PLAY ]</button>
-                          <button type="button" className="tbtn-xs" disabled={!t.artifact_available} onClick={() => { setSelectedTrack(t); setWorkbenchTab("sync"); }}>[ VIEW LYRICS ]</button>
-                          {dl ? <a className="tbtn-xs" href={dl} download>[ DOWNLOAD LRC ]</a> : <button type="button" className="tbtn-xs" disabled>[ DOWNLOAD LRC ]</button>}
-                          <button type="button" className="tbtn-xs" disabled={!t.artifact_available} onClick={() => { setSelectedTrack(t); setWorkbenchTab("edit"); }}>[ EDIT ]</button>
-                          {!published && <button type="button" className="tbtn-xs tbtn-green" disabled={!t.artifact_available || rowBusyId === t.id} onClick={() => void openPublishForTrack(t)}>[ PUBLISH ]</button>}
-                          {!published && <button type="button" className="tbtn-xs tbtn-yellow" disabled={rowBusyId === t.id} onClick={() => void quickReviewAction(t, "revoke")}>[ REVOKE APPROVAL ]</button>}
-                          {published && pub && !pub.rolled_back && <button type="button" className="tbtn-xs tbtn-yellow" onClick={() => { setRollbackError(null); setRollbackModal(pub); }}>[ ROLLBACK ]</button>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                    </tbody>
-                  </table>
-                </div>
+                <>
+                  <div className="table-scroll">
+                    <table className="ttable">
+                      <thead>
+                        <tr>
+                          <th>TRACK / ARTIST</th>
+                          <th>APPROVED DATE / TIME</th>
+                          <th>ACTIONS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {approvedPaged.items.map(t => {
+                          const pub = (data.publications || []).find(p => p.track_id === t.id && !p.rolled_back) ||
+                            (data.publications || []).find(p => p.track_id === t.id);
+                          const published = t.review_state === "published" || pub?.status === "written";
+                          const dl = artifactUrl(t, transport);
+                          const selected = selectedTrack?.id === t.id && editorLocation === "approved";
+                          return (
+                            <React.Fragment key={t.id}>
+                              <tr className={selected ? "row-selected" : undefined}>
+                                <td>
+                                  <div className="track-cell">
+                                    <strong>{t.title}</strong>
+                                    <span className="grey-text">{t.artist || "Unknown artist"}</span>
+                                  </div>
+                                </td>
+                                <td>{formatDate(t.review_updated_utc, timezone)}</td>
+                                <td className="action-cell">
+                                  <button type="button" className="tbtn-xs tbtn-blue" disabled={!t.audio_available} onClick={() => { setSelectedTrack(t); setEditorLocation("approved"); setWorkbenchTab("sync"); }}>[ PLAY ]</button>
+                                  <button type="button" className="tbtn-xs" disabled={!t.artifact_available} onClick={() => { setSelectedTrack(t); setEditorLocation("approved"); setWorkbenchTab("sync"); }}>[ VIEW LYRICS ]</button>
+                                  {dl ? <a className="tbtn-xs" href={dl} download>[ DOWNLOAD LRC ]</a> : <button type="button" className="tbtn-xs" disabled>[ DOWNLOAD LRC ]</button>}
+                                  <button type="button" className="tbtn-xs" disabled={!t.artifact_available} onClick={() => { setSelectedTrack(t); setEditorLocation("approved"); setWorkbenchTab("edit"); }}>[ EDIT ]</button>
+                                  {!published && <button type="button" className="tbtn-xs tbtn-green" disabled={!t.artifact_available || rowBusyId === t.id} onClick={() => void openPublishForTrack(t)}>[ PUBLISH ]</button>}
+                                  {!published && <button type="button" className="tbtn-xs tbtn-yellow" disabled={rowBusyId === t.id} onClick={() => void quickReviewAction(t, "revoke")}>[ REVOKE APPROVAL ]</button>}
+                                  {published && pub && !pub.rolled_back && <button type="button" className="tbtn-xs tbtn-yellow" onClick={() => { setRollbackError(null); setRollbackModal(pub); }}>[ ROLLBACK ]</button>}
+                                </td>
+                              </tr>
+                              {selected && (
+                                <tr className="inline-editor-row row-selected">
+                                  <td colSpan={3}>
+                                    <LyricsWorkbench
+                                      track={t}
+                                      initialTab={workbenchTab}
+                                      transport={transport}
+                                      timezone={timezone}
+                                      session={session}
+                                      onRequireAuth={() => setAuthModalOpen(true)}
+                                      onActionComplete={refresh}
+                                      onOpenPublish={(track, detail) => {
+                                        setPublishError(null);
+                                        setPublishModal({ track, detail });
+                                      }}
+                                      onClose={() => setSelectedTrack(null)}
+                                    />
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="tpager">
+                    <span>{(approvedPaged.page - 1) * 5 + 1}–{Math.min(approvedPaged.page * 5, approvedTracks.length)} of {count(approvedTracks.length)} records</span>
+                    <div>
+                      <button type="button" className="tbtn-xs" disabled={approvedPaged.page <= 1} onClick={() => setApprovedPage(p => p - 1)}>[ PREV ]</button>
+                      <span>{approvedPaged.page}/{approvedPaged.pages}</span>
+                      <button type="button" className="tbtn-xs" disabled={approvedPaged.page >= approvedPaged.pages} onClick={() => setApprovedPage(p => p + 1)}>[ NEXT ]</button>
+                    </div>
+                  </div>
+                </>
               )}
             </section>
 
@@ -1284,6 +1337,7 @@ export default function Home() {
                   No publication events recorded yet. Staged candidates stay outside the music library until explicitly published.
                 </div>
               ) : (
+                <>
                 <div className="table-scroll">
                   <table className="ttable">
                     <thead>
@@ -1298,7 +1352,7 @@ export default function Home() {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.publications.map(pub => (
+                      {publicationPaged.items.map(pub => (
                         <tr key={pub.id}>
                           <td>{formatDate(pub.timestamp_utc, timezone)}</td>
                           <td>
@@ -1347,6 +1401,15 @@ export default function Home() {
                     </tbody>
                   </table>
                 </div>
+                <div className="tpager">
+                  <span>{(publicationPaged.page - 1) * 5 + 1}–{Math.min(publicationPaged.page * 5, data.publications.length)} of {count(data.publications.length)} records</span>
+                  <div>
+                    <button type="button" className="tbtn-xs" disabled={publicationPaged.page <= 1} onClick={() => setPublicationPage(p => p - 1)}>[ PREV ]</button>
+                    <span>{publicationPaged.page}/{publicationPaged.pages}</span>
+                    <button type="button" className="tbtn-xs" disabled={publicationPaged.page >= publicationPaged.pages} onClick={() => setPublicationPage(p => p + 1)}>[ NEXT ]</button>
+                  </div>
+                </div>
+                </>
               )}
             </section>
 

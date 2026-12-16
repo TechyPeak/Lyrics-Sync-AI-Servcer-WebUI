@@ -15,11 +15,11 @@
   --muted: #8b949e;
   --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-arabic: "Noto Sans Arabic", "JetBrains Mono", sans-serif;
-  --hover-bg: #1c2430;
+  --hover-bg: #243447;
   --empty-meter: #1b222c;
   --muted-meter: #484f58;
   --header-bg: #0b1017;
-  --active-surface: #1f2937;
+  --active-surface: #1c3552;
 
   color-scheme: dark;
   font-family: var(--font-mono);
@@ -44,11 +44,11 @@
   --red: #cf222e;
   --text: #1f2328;
   --muted: #656d76;
-  --hover-bg: #eaeff3;
+  --hover-bg: #e8f1fc;
   --empty-meter: #d8dee4;
   --muted-meter: #8c959f;
   --header-bg: #eef2f5;
-  --active-surface: #d8dee4;
+  --active-surface: #dcebfa;
   color-scheme: light;
 }
 
@@ -66,11 +66,11 @@
     --red: #cf222e;
     --text: #1f2328;
     --muted: #656d76;
-    --hover-bg: #eaeff3;
+    --hover-bg: #e8f1fc;
     --empty-meter: #d8dee4;
     --muted-meter: #8c959f;
     --header-bg: #eef2f5;
-    --active-surface: #d8dee4;
+    --active-surface: #dcebfa;
     color-scheme: light;
   }
 }
@@ -859,12 +859,21 @@ button:disabled {
   white-space: nowrap;
 }
 
+.ttable tbody tr {
+  transition: background-color 140ms ease;
+}
+
 .ttable tbody tr:hover {
-  background: rgba(88, 166, 255, 0.05);
+  background: var(--hover-bg);
 }
 
 .ttable tbody tr.row-selected {
-  background: rgba(74, 222, 128, 0.08);
+  background: var(--active-surface);
+}
+
+.ttable tbody tr:focus-within {
+  outline: 1px solid var(--blue);
+  outline-offset: -1px;
 }
 
 .track-cell {
