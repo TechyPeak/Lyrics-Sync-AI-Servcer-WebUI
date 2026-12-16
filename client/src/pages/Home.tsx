@@ -1094,7 +1094,7 @@ export default function Home() {
               ) : (
                 <>
                   <div className="table-scroll">
-                    <table className="ttable">
+                    <table className="ttable lyrics-queue-table review-queue-table">
                       <thead>
                         <tr>
                           <th>TRACK / ARTIST</th>
@@ -1142,7 +1142,7 @@ export default function Home() {
                                   <span className="grey-text">none</span>
                                 )}
                               </td>
-                              <td className="action-cell">
+                              <td className="action-cell"><div className="action-buttons">
                                 <button
                                   type="button"
                                   className="tbtn-xs tbtn-blue"
@@ -1200,7 +1200,7 @@ export default function Home() {
                                 >
                                   [ PUBLISH ]
                                 </button>
-                              </td>
+                              </div></td>
                             </tr>
                           );
                         })}
@@ -1251,7 +1251,7 @@ export default function Home() {
               ) : (
                 <>
                   <div className="table-scroll">
-                    <table className="ttable">
+                    <table className="ttable lyrics-queue-table approved-queue-table">
                       <thead>
                         <tr>
                           <th>TRACK / ARTIST</th>
@@ -1276,7 +1276,7 @@ export default function Home() {
                                   </div>
                                 </td>
                                 <td>{formatDate(t.review_updated_utc, timezone)}</td>
-                                <td className="action-cell">
+                                <td className="action-cell"><div className="action-buttons">
                                   <button type="button" className="tbtn-xs tbtn-blue" disabled={!t.audio_available} onClick={() => { setSelectedTrack(t); setEditorLocation("approved"); setWorkbenchTab("sync"); }}>[ PLAY ]</button>
                                   <button type="button" className="tbtn-xs" disabled={!t.artifact_available} onClick={() => { setSelectedTrack(t); setEditorLocation("approved"); setWorkbenchTab("sync"); }}>[ VIEW LYRICS ]</button>
                                   {dl ? <a className="tbtn-xs" href={dl} download>[ DOWNLOAD LRC ]</a> : <button type="button" className="tbtn-xs" disabled>[ DOWNLOAD LRC ]</button>}
@@ -1284,7 +1284,7 @@ export default function Home() {
                                   {!published && <button type="button" className="tbtn-xs tbtn-green" disabled={!t.artifact_available || rowBusyId === t.id} onClick={() => void openPublishForTrack(t)}>[ PUBLISH ]</button>}
                                   {!published && <button type="button" className="tbtn-xs tbtn-yellow" disabled={rowBusyId === t.id} onClick={() => void quickReviewAction(t, "revoke")}>[ REVOKE APPROVAL ]</button>}
                                   {published && pub && !pub.rolled_back && <button type="button" className="tbtn-xs tbtn-yellow" onClick={() => { setRollbackError(null); setRollbackModal(pub); }}>[ ROLLBACK ]</button>}
-                                </td>
+                                </div></td>
                               </tr>
                               {selected && (
                                 <tr className="inline-editor-row row-selected">

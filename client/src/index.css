@@ -899,6 +899,22 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+/* Keep queue cells as table cells and align their existing button groups to the right edge. */
+.lyrics-queue-table .action-cell {
+  display: table-cell;
+  padding-right: 10px;
+  text-align: right;
+}
+
+.lyrics-queue-table .action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
 .approved-notice {
   padding: 8px 12px;
   color: var(--muted);
