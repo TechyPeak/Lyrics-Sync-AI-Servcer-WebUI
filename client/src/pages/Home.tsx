@@ -39,10 +39,6 @@ import {
   type AppearanceMode,
 } from "@/lib/appearance";
 
-const JUMP_LINKS = [
-  { id: "sec-library", label: "OVERVIEW" },
-] as const;
-
 function TBadge({ state, customLabel }: { state?: string | null; customLabel?: string }) {
   const tok = statusToken(state);
   return (
@@ -491,14 +487,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Single-page quick section jump strip */}
-        <nav className="cp-jumpbar" aria-label="Control panel sections">
-          {JUMP_LINKS.map(item => (
-            <a key={item.id} href={`#${item.id}`} className="jump-link">
-              [{item.label}]
-            </a>
-          ))}
-        </nav>
       </header>
 
       <main className="cp-main">
