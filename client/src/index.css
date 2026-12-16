@@ -895,6 +895,7 @@ button:disabled {
 
 .approved-card {
   display: flex;
+  flex-direction: column;
   justify-content: space-between;
   gap: 14px;
   padding: 12px;
@@ -955,8 +956,18 @@ button:disabled {
 }
 
 .approved-actions {
-  flex: 0 0 250px;
+  flex: 1 1 auto;
+  width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  justify-content: flex-start;
   align-content: flex-start;
+  white-space: nowrap;
+  padding-top: 2px;
+}
+
+.approved-actions > * {
+  flex: 0 0 auto;
 }
 
 .tpager {

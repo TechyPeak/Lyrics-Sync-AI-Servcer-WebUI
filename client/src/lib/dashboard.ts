@@ -5,7 +5,7 @@ import type {
   Track,
 } from "@shared/dashboard";
 
-export const REFRESH_INTERVAL_MS = 15_000;
+export const REFRESH_INTERVAL_MS = 3_000;
 export const STALE_AFTER_SECONDS = 90;
 export const LAN_URL = "http://192.168.1.200:8791";
 
