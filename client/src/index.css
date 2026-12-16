@@ -1535,6 +1535,8 @@ button:disabled {
   }
   .approved-actions {
     flex-basis: auto;
+    flex-wrap: wrap;
+    overflow-x: visible;
   }
   .grid-2col,
   .grid-3col {

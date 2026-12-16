@@ -69,8 +69,9 @@ function useDashboardData() {
   const activeReq = useRef<AbortController | null>(null);
   const mounted = useRef(false);
 
-  const refresh = useCallback(async () => {
-    if (activeReq.current) return;
+  const refresh = useCallback(async (options?: { force?: boolean }) => {
+    if (activeReq.current && !options?.force) return;
+    activeReq.current?.abort();
     const ctrl = new AbortController();
     activeReq.current = ctrl;
     setLoading(true);
@@ -100,7 +101,7 @@ function useDashboardData() {
       }
     } finally {
       window.clearTimeout(timer);
-      activeReq.current = null;
+      if (activeReq.current === ctrl) activeReq.current = null;
       if (mounted.current) setLoading(false);
     }
   }, []);
@@ -287,7 +288,7 @@ export default function Home() {
               ? `[REVIEW] ${track.title} returned to the review queue.`
               : `[REJECTED] ${track.title} recorded in review ledger.`,
       });
-      await refresh();
+      await refresh({ force: true });
     } finally {
       setRowBusyId(null);
     }
