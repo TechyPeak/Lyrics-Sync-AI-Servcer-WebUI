@@ -32,7 +32,7 @@ export function count(value: number | null | undefined): string {
 
 export function formatGiB(mib: number | null | undefined): string {
   if (typeof mib !== "number" || !Number.isFinite(mib)) return "—";
-  return `${(mib / 1024).toFixed(2)} GiB`;
+  return `${(mib / 1024).toFixed(2)} GB`;
 }
 
 export function humanize(value?: string | null): string {

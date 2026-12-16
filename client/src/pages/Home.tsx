@@ -41,15 +41,6 @@ import {
 
 const JUMP_LINKS = [
   { id: "sec-library", label: "OVERVIEW" },
-  { id: "sec-resources", label: "RESOURCES" },
-  { id: "sec-services", label: "SERVICES" },
-  { id: "sec-scheduler", label: "SCHEDULER" },
-  { id: "sec-pending", label: "PENDING" },
-  { id: "sec-review", label: "REVIEW QUEUE" },
-  { id: "sec-approved", label: "APPROVED" },
-  { id: "sec-publications", label: "PUBLICATIONS" },
-  { id: "sec-activity-log", label: "ACTIVITY LOG" },
-  { id: "sec-settings", label: "SETTINGS" },
 ] as const;
 
 function TBadge({ state, customLabel }: { state?: string | null; customLabel?: string }) {
@@ -652,7 +643,7 @@ export default function Home() {
                     label="CPU"
                     percent={sys?.cpu_percent}
                     primaryValue={
-                      sys?.cpu_percent != null ? `${sys.cpu_percent.toFixed(1)}%` : "—"
+                      sys?.cpu_percent != null ? `${sys.cpu_percent.toFixed(0)}%` : "N/A"
                     }
                     meta={[
                       sys?.cpu_cores ? `${sys.cpu_cores} cores` : null,
@@ -666,9 +657,9 @@ export default function Home() {
                     label="RAM"
                     percent={sys?.ram_used_percent}
                     primaryValue={
-                      sys?.ram_used_percent != null
-                        ? `${sys.ram_used_percent.toFixed(1)}% (${formatGiB(sys.ram_used_mib)} / ${formatGiB(sys.ram_total_mib)})`
-                        : "—"
+                      sys?.ram_used_percent != null && sys.ram_used_mib != null && sys.ram_total_mib != null
+                        ? `${formatGiB(sys.ram_used_mib)} / ${formatGiB(sys.ram_total_mib)} (${sys.ram_used_percent.toFixed(0)}%)`
+                        : "N/A"
                     }
                     meta={
                       sys?.ram_available_mib != null
@@ -679,22 +670,17 @@ export default function Home() {
                     }
                   />
                   <SegmentedMeter
-                    label={`GPU${gpu?.name ? ` (${gpu.name})` : ""}`}
+                    label="GPU"
                     percent={gpu?.utilization_percent}
                     primaryValue={
-                      gpu ? `${gpu.utilization_percent.toFixed(0)}%` : "—"
+                      gpu ? `${gpu.utilization_percent.toFixed(0)}%` : "N/A"
                     }
                     meta={
-                      gpu
-                        ? [
-                            gpu.temp_c != null ? `temp ${gpu.temp_c.toFixed(0)}°C` : null,
-                            gpu.power_draw_w != null && gpu.power_limit_w != null
-                              ? `power ${gpu.power_draw_w.toFixed(1)}W / ${gpu.power_limit_w.toFixed(0)}W`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ") || "NVIDIA telemetry"
-                        : "GPU telemetry unavailable"
+                      [
+                        gpu?.name || "N/A",
+                        `temp ${gpu?.temp_c != null ? `${gpu.temp_c.toFixed(0)}°C` : "N/A"}`,
+                        `power ${gpu?.power_draw_w != null ? gpu.power_draw_w.toFixed(0) : "N/A"} / ${gpu?.power_limit_w != null ? gpu.power_limit_w.toFixed(0) : "N/A"} W`,
+                      ].join(" · ")
                     }
                   />
                   <SegmentedMeter
@@ -702,14 +688,14 @@ export default function Home() {
                     percent={vramPercent}
                     accent="blue"
                     primaryValue={
-                      gpu
-                        ? `${vramPercent != null ? vramPercent.toFixed(1) : "0"}% (${count(Math.round(gpu.used_mib))} / ${count(Math.round(gpu.total_mib))} MiB)`
-                        : "—"
+                      gpu && vramPercent != null
+                        ? `${formatGiB(gpu.used_mib)} / ${formatGiB(gpu.total_mib)} (${vramPercent.toFixed(0)}%)`
+                        : "N/A"
                     }
                     meta={
                       gpu
-                        ? `free ${count(Math.round(gpu.free_mib ?? Math.max(0, gpu.total_mib - gpu.used_mib)))} MiB · min_free_policy 4,096 MiB`
-                        : "VRAM telemetry unavailable"
+                        ? `free ${formatGiB(gpu.free_mib ?? Math.max(0, gpu.total_mib - gpu.used_mib))} · min_free_policy 4,096 MiB`
+                        : "N/A"
                     }
                   />
                   <SegmentedMeter
