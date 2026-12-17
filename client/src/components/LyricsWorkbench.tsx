@@ -515,7 +515,7 @@ export function LyricsWorkbench({
           {parsedLines.length === 0 ? (
             <div className="wb-placeholder">
               {transport === "snapshot"
-                ? "Staged LRC file preview is available on the live LAN dashboard (192.168.1.200:8791)."
+                ? "Staged LRC file preview is available on the live dashboard server."
                 : "No staged LRC content available for this track."}
             </div>
           ) : (

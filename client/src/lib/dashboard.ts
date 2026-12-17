@@ -7,7 +7,8 @@ import type {
 
 export const REFRESH_INTERVAL_MS = 3_000;
 export const STALE_AFTER_SECONDS = 90;
-export const LAN_URL = "http://192.168.1.200:8791";
+export const LAN_URL =
+  typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:8791";
 
 export type LrcLine = {
   index: number;

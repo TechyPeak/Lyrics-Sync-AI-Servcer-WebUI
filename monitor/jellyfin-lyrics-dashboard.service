@@ -7,15 +7,16 @@ Wants=network-online.target jellyfin-lyrics-dashboard-ops.service
 Type=simple
 User=lyrics-dash
 Group=lyrics-dash
-Environment=DASHBOARD_BIND=192.168.1.200
+Environment=DASHBOARD_BIND=127.0.0.1
 Environment=DASHBOARD_PORT=8791
 Environment=DASHBOARD_STATIC_DIR=/opt/jellyfin-lyrics-dashboard/public
 Environment=DASHBOARD_STATE_DIR=/var/lib/jellyfin-lyrics-dashboard
-Environment=LYRICS_MUSIC_ROOT=/srv/shares/media/JellyMusic
+Environment=LYRICS_MUSIC_ROOT=/srv/music
 Environment=DASHBOARD_OPS_SOCKET=/run/jellyfin-lyrics-dashboard-ops/ops.sock
 Environment=JELLYFIN_LOCAL_URL=http://127.0.0.1:8096
-Environment=DASHBOARD_ALLOWED_CIDRS=192.168.1.0/24,172.16.0.0/12,127.0.0.0/8,::1/128
-Environment=DASHBOARD_ALLOWED_HOSTS=192.168.1.200:8791,192.168.1.200,127.0.0.1:8791,127.0.0.1,localhost:8791,localhost
+Environment=DASHBOARD_ALLOWED_CIDRS=127.0.0.1/8,::1/128
+Environment=DASHBOARD_ALLOWED_HOSTS=127.0.0.1:8791,127.0.0.1,localhost:8791,localhost
+EnvironmentFile=-/etc/lyrics-sync/dashboard.env
 ExecStart=/usr/bin/python3 /opt/jellyfin-lyrics-dashboard/http_server.py
 Restart=on-failure
 RestartSec=3s
@@ -28,7 +29,7 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
-ReadOnlyPaths=/var/lib/jellyfin-lyrics-dashboard /opt/jellyfin-lyrics-dashboard /srv/shares/media/JellyMusic
+ReadOnlyPaths=/var/lib/jellyfin-lyrics-dashboard /opt/jellyfin-lyrics-dashboard /srv/music
 ReadWritePaths=-/run/jellyfin-lyrics-dashboard-ops
 CapabilityBoundingSet=
 AmbientCapabilities=

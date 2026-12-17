@@ -1,13 +1,13 @@
 # Lyrics Sync Control Panel Requirements
 
-Build a professional, lightweight Linux system administration monitoring and management dashboard (`LYRICS-SYNC :: CONTROL PANEL`) for THRSRV-Ubuntu (`http://192.168.1.200:8791`).
+Build a professional, lightweight Linux system administration monitoring and management dashboard (`LYRICS-SYNC :: CONTROL PANEL`) for a configurable Ubuntu or Debian host.
 
 ## Visual and Layout Requirements
 
 - Dark mode by default using a terminal-inspired palette (`#0D1117` main background, `#05080C` terminal background, `#161B22` panel background, `#30363D` borders, `#4ADE80` green, `#58A6FF` blue, `#EAB308` yellow, `#F87171` red, `#E6EDF3` primary text, `#8B949E` secondary text).
 - Compact, information-dense monospace UI (`JetBrains Mono` / `IBM Plex Mono`) with thin borders, square or minimally rounded panels, technical tables, and minimal animations.
 - Single-page responsive layout: multi-column monitoring grid on desktop, stacked panels on tablets and phones.
-- Terminal-style header (`LYRICS-SYNC :: CONTROL PANEL`, `ubuntu@THRSRV-Ubuntu:~$`, actual hostname, system time, connection status, last refresh time).
+- Terminal-style header (`LYRICS-SYNC :: CONTROL PANEL`, configurable Linux host prompt, actual hostname, system time, connection status, last refresh time).
 - Terminal-style section headings:
   `[ LIBRARY OVERVIEW ]`, `[ SYSTEM RESOURCES ]`, `[ SERVICE STATUS ]`, `[ CURRENT PROCESSING ]`, `[ SCHEDULER ]`, `[ LAST RUN SUMMARY ]`, `[ PENDING TRACKS ]`, `[ LYRICS REVIEW QUEUE ]`, `[ RECENT APPROVED LYRICS ]`, `[ PUBLICATION HISTORY ]`, `[ ACTIVITY LOG ]`, `[ SYSTEM SETTINGS ]`.
 - Compact terminal status badges: `[RUNNING]`, `[ACTIVE]`, `[IDLE]`, `[PROCESSING]`, `[DEFERRED]`, `[FAILED]`, `[DISABLED]`, `[REVIEW]`, `[APPROVED]`, `[REJECTED]`, `[PUBLISHED]`.

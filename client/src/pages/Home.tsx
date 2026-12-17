@@ -261,7 +261,7 @@ export default function Home() {
 
   const quickReviewAction = async (track: Track, action: "approve" | "reject" | "revoke") => {
     if (transport !== "live") {
-      setBannerMsg({ tone: "yellow", text: "Management actions require the live LAN server (192.168.1.200:8791)." });
+      setBannerMsg({ tone: "yellow", text: "Management actions require the live dashboard server." });
       return;
     }
     if (!session.authenticated || !session.csrf_token) {
@@ -421,7 +421,7 @@ export default function Home() {
         data.counts.missing_lyrics
       : null;
 
-  const hostDisplay = data?.host || "THRSRV-Ubuntu";
+  const hostDisplay = data?.host || "localhost";
 
   const appearanceOptions: Array<{
     mode: AppearanceMode;
@@ -441,7 +441,7 @@ export default function Home() {
           <div className="cp-brand">
             <div className="cp-title">LYRICS-SYNC :: CONTROL PANEL</div>
             <div className="cp-prompt">
-              <span className="green-text">ubuntu@THRSRV-Ubuntu</span>
+              <span className="green-text">ubuntu@{hostDisplay}</span>
               <span className="grey-text">:</span>
               <span className="blue-text">~</span>
               <span className="grey-text">$</span>
@@ -521,7 +521,7 @@ export default function Home() {
         )}
         {transport === "snapshot" && data && (
           <div className="term-alert term-alert-blue">
-            [SNAPSHOT] Manus preview snapshot mode. Live audio playback, editing, approval, and publication run on your LAN at http://192.168.1.200:8791.
+            [SNAPSHOT] Snapshot mode. Live audio playback, editing, approval, and publication run on the configured dashboard server.
           </div>
         )}
         {data && data.warnings.length > 0 && (
@@ -548,7 +548,7 @@ export default function Home() {
               <h2>[ INITIALIZING TELEMETRY ]</h2>
             </div>
             <div className="wb-placeholder">
-              {loading ? "Reading /api/status from THRSRV-Ubuntu..." : "Waiting for status snapshot."}
+              {loading ? "Reading /api/status from the dashboard server..." : "Waiting for status snapshot."}
             </div>
           </section>
         ) : (

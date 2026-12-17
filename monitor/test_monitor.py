@@ -316,10 +316,10 @@ class MonitorTests(unittest.TestCase):
                     opener.open(urllib.request.Request(f'{base}/api/status', method='POST', data=b'{}'))
                 self.assertEqual(ctx.exception.code, 405)
 
-                self.assertTrue(http_server.client_allowed('192.168.1.55'))
+                self.assertTrue(http_server.client_allowed('127.0.0.1'))
                 self.assertFalse(http_server.client_allowed('8.8.8.8'))
-                self.assertTrue(http_server.host_header_allowed('192.168.1.200:8791', {'192.168.1.200:8791'}))
-                self.assertFalse(http_server.host_header_allowed('evil.example', {'192.168.1.200:8791'}))
+                self.assertTrue(http_server.host_header_allowed('localhost:8791', {'localhost:8791'}))
+                self.assertFalse(http_server.host_header_allowed('evil.example', {'localhost:8791'}))
             finally:
                 server.shutdown()
                 server.server_close()

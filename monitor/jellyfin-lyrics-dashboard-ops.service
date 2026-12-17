@@ -8,12 +8,13 @@ User=root
 Group=lyrics-dash
 RuntimeDirectory=jellyfin-lyrics-dashboard-ops
 RuntimeDirectoryMode=0750
-Environment=LYRICS_SYNC_ROOT=/srv/appdata/jellyfin-lyrics-sync
-Environment=LYRICS_MUSIC_ROOT=/srv/shares/media/JellyMusic
+Environment=LYRICS_SYNC_ROOT=/var/lib/lyrics-sync
+Environment=LYRICS_MUSIC_ROOT=/srv/music
 Environment=DASHBOARD_STATE_DIR=/var/lib/jellyfin-lyrics-dashboard
 Environment=DASHBOARD_OPS_SOCKET=/run/jellyfin-lyrics-dashboard-ops/ops.sock
 Environment=DASHBOARD_GROUP=lyrics-dash
 Environment=JELLYFIN_LOCAL_URL=http://127.0.0.1:8096
+EnvironmentFile=-/etc/lyrics-sync/dashboard.env
 ExecStart=/usr/bin/python3 /opt/jellyfin-lyrics-dashboard/ops_daemon.py
 Restart=on-failure
 RestartSec=3s
@@ -26,8 +27,8 @@ ProtectKernelModules=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
-ReadOnlyPaths=/opt/jellyfin-lyrics-dashboard /srv/appdata/jellyfin-lyrics-sync/config /srv/appdata/jellyfin-lyrics-sync/reports /srv/appdata/jellyfin-lyrics-sync/work
-ReadWritePaths=/srv/appdata/jellyfin-lyrics-sync/ledger /srv/appdata/jellyfin-lyrics-sync/staging /srv/appdata/jellyfin-lyrics-sync/backups /var/lib/jellyfin-lyrics-dashboard /srv/shares/media/JellyMusic /run/jellyfin-lyrics-dashboard-ops
+ReadOnlyPaths=/opt/jellyfin-lyrics-dashboard /var/lib/lyrics-sync/config /var/lib/lyrics-sync/reports /var/lib/lyrics-sync/work
+ReadWritePaths=/var/lib/lyrics-sync/ledger /var/lib/lyrics-sync/staging /var/lib/lyrics-sync/backups /var/lib/jellyfin-lyrics-dashboard /srv/music /run/jellyfin-lyrics-dashboard-ops
 
 [Install]
 WantedBy=multi-user.target

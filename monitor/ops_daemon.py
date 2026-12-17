@@ -13,8 +13,8 @@ import threading
 import urllib.parse
 import urllib.request
 
-APP_ROOT = pathlib.Path(os.environ.get('LYRICS_SYNC_ROOT', '/srv/appdata/jellyfin-lyrics-sync')).resolve()
-MUSIC_ROOT = pathlib.Path(os.environ.get('LYRICS_MUSIC_ROOT', '/srv/shares/media/JellyMusic')).resolve()
+APP_ROOT = pathlib.Path(os.environ.get('LYRICS_SYNC_ROOT', '/var/lib/lyrics-sync')).resolve()
+MUSIC_ROOT = pathlib.Path(os.environ.get('LYRICS_MUSIC_ROOT', '/srv/music')).resolve()
 STATE_DIR = pathlib.Path(os.environ.get('DASHBOARD_STATE_DIR', '/var/lib/jellyfin-lyrics-dashboard')).resolve()
 SOCK_PATH = pathlib.Path(os.environ.get('DASHBOARD_OPS_SOCKET', '/run/jellyfin-lyrics-dashboard-ops/ops.sock'))
 DASHBOARD_GROUP = os.environ.get('DASHBOARD_GROUP', 'lyrics-dash')

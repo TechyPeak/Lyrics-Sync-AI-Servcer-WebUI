@@ -7,5 +7,6 @@ Type=oneshot
 User=root
 Nice=15
 IOSchedulingClass=idle
+EnvironmentFile=-/etc/lyrics-sync/dashboard.env
 ExecStart=/usr/bin/python3 /opt/jellyfin-lyrics-dashboard/collector.py
 TimeoutStartSec=25s

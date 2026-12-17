@@ -17,17 +17,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-HOST = os.environ.get('DASHBOARD_BIND', '192.168.1.200')
+HOST = os.environ.get('DASHBOARD_BIND', '127.0.0.1')
 PORT = int(os.environ.get('DASHBOARD_PORT', '8791'))
 STATIC_DIR = pathlib.Path(os.environ.get('DASHBOARD_STATIC_DIR', '/opt/jellyfin-lyrics-dashboard/public')).resolve()
 STATE_DIR = pathlib.Path(os.environ.get('DASHBOARD_STATE_DIR', '/var/lib/jellyfin-lyrics-dashboard')).resolve()
-MUSIC_ROOT = pathlib.Path(os.environ.get('LYRICS_MUSIC_ROOT', '/srv/shares/media/JellyMusic')).resolve()
+MUSIC_ROOT = pathlib.Path(os.environ.get('LYRICS_MUSIC_ROOT', '/srv/music')).resolve()
 OPS_SOCKET = pathlib.Path(os.environ.get('DASHBOARD_OPS_SOCKET', '/run/jellyfin-lyrics-dashboard-ops/ops.sock'))
 JELLYFIN_LOCAL_URL = os.environ.get('JELLYFIN_LOCAL_URL', 'http://127.0.0.1:8096').rstrip('/')
 
 ALLOWED_NETS = [
     ipaddress.ip_network(x.strip())
-    for x in os.environ.get('DASHBOARD_ALLOWED_CIDRS', '192.168.1.0/24,172.16.0.0/12,127.0.0.0/8,::1/128').split(',')
+    for x in os.environ.get('DASHBOARD_ALLOWED_CIDRS', '127.0.0.0/8,::1/128').split(',')
     if x.strip()
 ]
 ALLOWED_HOSTS = {
@@ -136,7 +136,7 @@ def authenticate_jellyfin_admin(username: str, password: str, jellyfin_url=JELLY
     payload = json.dumps({'Username': username, 'Pw': password}).encode('utf-8')
     auth_header = (
         'MediaBrowser Client="LyricsSyncControlPanel", '
-        'Device="THRSRV-Ubuntu", DeviceId="lyrics-sync-dashboard-v3", Version="3.0.0"'
+        'Device="Lyrics-Sync-Server", DeviceId="lyrics-sync-dashboard-v3", Version="3.0.0"'
     )
     req = urllib.request.Request(
         f'{jellyfin_url}/Users/AuthenticateByName',

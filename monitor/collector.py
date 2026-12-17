@@ -13,8 +13,8 @@ import time
 import urllib.request
 from zoneinfo import ZoneInfo
 
-APP_ROOT = pathlib.Path(os.environ.get('LYRICS_SYNC_ROOT', '/srv/appdata/jellyfin-lyrics-sync'))
-MUSIC_ROOT = pathlib.Path(os.environ.get('LYRICS_MUSIC_ROOT', '/srv/shares/media/JellyMusic'))
+APP_ROOT = pathlib.Path(os.environ.get('LYRICS_SYNC_ROOT', '/var/lib/lyrics-sync'))
+MUSIC_ROOT = pathlib.Path(os.environ.get('LYRICS_MUSIC_ROOT', '/srv/music'))
 OUT_DIR = pathlib.Path(os.environ.get('DASHBOARD_STATE_DIR', '/var/lib/jellyfin-lyrics-dashboard'))
 DASHBOARD_GROUP = os.environ.get('DASHBOARD_GROUP', 'lyrics-dash')
 ARTIFACTS_DIR = OUT_DIR / 'artifacts'
